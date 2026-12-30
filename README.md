@@ -1,5 +1,7 @@
 <div align="center">
 
+![Data Processing Workstation Banner](docs/linkedin-showcase.jpg)
+
 # Data Processing Workstation
 
 **Olah, audit, bersihkan, pecah, gabung, konversi, dan enkripsi file Excel / CSV / TXT / *fixed-width* TANPA perlu membuka dokumennya — cepat, presisi, tanpa Excel hang.**
@@ -21,11 +23,11 @@
 
 **Untuk Windows 10/11 (64-bit) — tinggal unduh, klik dua kali, langsung jalan tanpa instal Python:**
 
-1. Buka menu **Releases** di sisi kanan halaman repositori ini (rilis terbaru **`v2.0.0`**).
-2. Di bagian **Assets**, klik **`DataWorkstation.exe`** untuk mengunduh langsung.
-3. Jalankan file-nya — semua 10 modul langsung terbuka penuh.
+- [**Download `DataWorkstation.exe` (Releases Terbaru)**](https://github.com/hendrawanrpl42-coder/coredata-utility-suite/releases/latest/download/DataWorkstation.exe)
+- [**Lihat Semua Rilis & Checksum SHA-256**](https://github.com/hendrawanrpl42-coder/coredata-utility-suite/releases/latest)
+- [**Build Otomatis Terbaru (Actions → Artifacts)**](https://github.com/hendrawanrpl42-coder/coredata-utility-suite/actions/workflows/build-exe.yml)
 
-> **Tips:** Jika ingin mengecek build otomatis paling baru dari branch utama, buka tab **Actions → Build Windows EXE → Artifacts → `DataWorkstation-Windows-x64`**.
+Atau buka menu **Releases** di sisi kanan halaman repositori ini, lalu klik **`DataWorkstation.exe`** di bagian **Assets**.
 >
 > **Muncul *"Windows protected your PC"*?** Itu wajar untuk file `.exe` gratis tanpa sertifikat *code-signing* komersial. Klik **More info → Run anyway**. Anda juga bisa memverifikasi keaslian file dengan checksum **`DataWorkstation.exe.sha256`**:
 > ```powershell
@@ -189,8 +191,8 @@ Kalau pakai **macOS / Linux**, atau ingin menjalankan dari *source code* Python:
 1. **Install Python 3.10+** *(di Windows pastikan centang `Add python.exe to PATH`)*.
 2. **Clone & masuk folder repositori:**
    ```bash
-   git clone <URL_REPO_INI>
-   cd <NAMA_FOLDER_REPO>
+   git clone https://github.com/hendrawanrpl42-coder/coredata-utility-suite.git
+   cd coredata-utility-suite
    ```
 3. **Install 2 library yang dipakai** (sisanya bawaan Python):
    ```bash
