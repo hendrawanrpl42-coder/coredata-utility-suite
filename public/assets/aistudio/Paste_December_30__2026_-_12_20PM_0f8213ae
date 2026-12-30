@@ -1,0 +1,2747 @@
+# -*- coding: utf-8 -*-
+"""
+=============================================================================
+  PROGRAM PENGOLAHAN DATA - UTILITY WORKSTATION (ALL-IN-ONE SUITE)
+  Copyright (c) Hendrawan CBS 2026. All rights reserved.
+=============================================================================
+"""
+import os
+import sys
+import csv
+import glob
+import re
+import datetime
+import time
+import getpass
+import base64
+import hashlib
+
+try:
+    import openpyxl
+except ImportError:
+    print("[!] PERINGATAN: Modul 'openpyxl' tidak ditemukan.")
+    print("    Harap install openpyxl terlebih dahulu untuk menangani file Excel.")
+
+try:
+    from cryptography.fernet import Fernet, InvalidToken
+except ImportError:
+    print("[!] PERINGATAN: Modul 'cryptography' tidak ditemukan.")
+    print("    Modul 10 memerlukan library cryptography untuk enkripsi file.")
+
+def clear_screen():
+    os.system('cls' if os.name == 'nt' else 'clear')
+
+def press_to_continue():
+    print("\n" + "="*70)
+    input("[✓] Proses selesai. Tekan ENTER untuk kembali ke Menu Utama...")
+
+def clean_path(path):
+    """Membersihkan path dari tanda kutip spasi atau drag-and-drop terminal."""
+    return path.strip(' "\'&')
+
+def get_unique_timestamp():
+    """Menghasilkan string timestamp pendek yang unik berdasarkan waktu saat ini."""
+    return datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+
+def save_file_safely(save_func, target_filename):
+    """
+    Fungsi wrapper untuk menangani penyimpanan file secara aman.
+    Jika file terkunci/sedang dibuka (PermissionError), program akan menunggu 
+    selama 1 menit, mengecek berkala, dan meminta pengguna menutup file.
+    """
+    max_wait_seconds = 60
+    check_interval = 3
+    elapsed_time = 0
+
+    while True:
+        try:
+            save_func(target_filename)
+            return True
+        except PermissionError:
+            if elapsed_time == 0:
+                print(f"\n[!] PERINGATAN: File '{os.path.basename(target_filename)}' sedang dibuka oleh aplikasi lain (misal: Microsoft Excel).")
+                print(f"[⏳] Mohon tutup file tersebut segera agar proses dapat dilanjutkan.")
+                print(f"[⏱️] Menunggu Anda menutup file (Batas waktu: 60 detik)...")
+            
+            if elapsed_time >= max_wait_seconds:
+                print(f"\n[❌] GAGAL: File '{os.path.basename(target_filename)}' tidak bisa disimpan/diedit karena masih dibuka oleh aplikasi lain setelah 1 menit.")
+                return False
+            
+            time.sleep(check_interval)
+            elapsed_time += check_interval
+            print(f"    -> Masih menunggu file ditutup... ({elapsed_time}s / {max_wait_seconds}s)", end="\r")
+        except Exception as e:
+            print(f"\n[FATAL ERROR] Gagal menyimpan file: {e}")
+            return False
+
+def show_columns_reference(headers, sheet_name=""):
+    title = f" DAFTAR KOLOM (SHEET: {sheet_name}) " if sheet_name else " DAFTAR KOLOM FILE "
+    print(f"\n--- {title} ---")
+    for idx, h in enumerate(headers, 1):
+        print(f"    [{idx}] {h}")
+    print("-" * 35)
+
+def resolve_input_file(prompt_msg="Masukkan nama file / path / Drag-and-Drop file: "):
+    raw_input_name = input(prompt_msg).strip()
+    if not raw_input_name:
+        return None
+
+    cleaned = clean_path(raw_input_name)
+    
+    if os.path.exists(cleaned):
+        return cleaned
+
+    possible_extensions = ['.xlsx', '.xls', '.csv', '.txt', '.dat', '.prn', '']
+    for ext in possible_extensions:
+        full_path = clean_path(raw_input_name + ext)
+        if os.path.exists(full_path):
+            return full_path
+
+    return cleaned
+
+# =============================================================================
+# MESIN PEMBACA FILE (DENGAN KONFIRMASI INTERAKTIF HEADER UNTUK TXT/CSV)
+# =============================================================================
+def load_all_sheets_data(file_path, force_txt_header_choice=None):
+    file_path = clean_path(file_path)
+    if not os.path.exists(file_path):
+        print(f"[!] File tidak ditemukan: {file_path}")
+        return {}
+
+    sheets_data = {}
+    ext = os.path.splitext(file_path)[1].lower()
+
+    try:
+        if ext in ['.xlsx', '.xls']:
+            wb = openpyxl.load_workbook(file_path, data_only=True)
+            for sname in wb.sheetnames:
+                ws = wb[sname]
+                rows_data, headers = [], []
+                for index, row in enumerate(ws.iter_rows(values_only=True)):
+                    if not row or all(cell is None or str(cell).strip() == "" for cell in row):
+                        continue
+                    cleaned_row = [str(cell).strip() if cell is not None else '' for cell in row]
+                    
+                    if not headers:
+                        headers = cleaned_row
+                    else:
+                        rows_data.append(cleaned_row)
+                
+                if headers:
+                    sheets_data[sname] = (headers, rows_data)
+            wb.close()
+        else:
+            all_raw_rows = []
+            with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
+                sample_content = f.read(2048)
+                f.seek(0)
+                possible_delimiters = [',', ';', '\t', '|']
+                detected_delimiter = max(possible_delimiters, key=sample_content.count)
+                reader = csv.reader(f, delimiter=detected_delimiter, skipinitialspace=True)
+                for index, row in enumerate(reader):
+                    if not row or all(str(col).strip() == "" for col in row): 
+                        continue
+                    cleaned_row = [str(col).strip() for col in row]
+                    all_raw_rows.append(cleaned_row)
+            
+            if all_raw_rows:
+                print(f"\n[INFO File Text/CSV] Sampel Baris ke-1 file:")
+                print(f" -> {all_raw_rows[0]}")
+                
+                has_header = force_txt_header_choice
+                if has_header is None:
+                    ans = input("[?] Apakah baris ke-1 di atas adalah HEADER (Nama Kolom)? (y/n) [Default: n]: ").strip().lower()
+                    has_header = True if ans == 'y' else False
+
+                if has_header:
+                    headers = all_raw_rows[0]
+                    rows_data = all_raw_rows[1:]
+                else:
+                    num_cols = len(all_raw_rows[0])
+                    headers = [f"Kolom_{i+1}" for i in range(num_cols)]
+                    rows_data = all_raw_rows
+                
+                sheets_data["Text_Data"] = (headers, rows_data)
+    except Exception as e:
+        print(f"[FATAL ERROR] Gagal membaca file: {e}")
+
+    return sheets_data
+
+def load_all_sheets_raw(file_path):
+    file_path = clean_path(file_path)
+    if not os.path.exists(file_path):
+        print(f"[!] File tidak ditemukan: {file_path}")
+        return {}
+
+    sheets_data = {}
+    ext = os.path.splitext(file_path)[1].lower()
+
+    try:
+        if ext in ['.xlsx', '.xls']:
+            wb = openpyxl.load_workbook(file_path, data_only=True)
+            for sname in wb.sheetnames:
+                ws = wb[sname]
+                rows_data, headers = [], []
+                for index, row in enumerate(ws.iter_rows(values_only=True)):
+                    if not row or all(cell is None or str(cell) == "" for cell in row):
+                        continue
+                    raw_row = [str(cell) if cell is not None else '' for cell in row]
+                    if not headers:
+                        headers = raw_row
+                    else:
+                        rows_data.append(raw_row)
+                if headers:
+                    sheets_data[sname] = (headers, rows_data)
+            wb.close()
+        else:
+            sheets_data = load_all_sheets_data(file_path)
+    except Exception as e:
+        print(f"[FATAL ERROR] Gagal membaca raw file: {e}")
+    return sheets_data
+
+# =============================================================================
+# MODUL 1: UNIVERSAL FILE SPLITTER
+# =============================================================================
+def run_splitter():
+    clear_screen()
+    print("=" * 70)
+    print("            MODUL 1: UNIVERSAL FILE SPLITTER")
+    print("              Copyright (c) Hendrawan CBS 2026")
+    print("=" * 70)
+    
+    input_filename = resolve_input_file("Masukkan file input (Ketik nama, path lengkap, atau Drag & Drop file): ")
+    if not input_filename or not os.path.exists(input_filename):
+        print(f'[ERROR] File tidak ditemukan atau path tidak valid.')
+        press_to_continue()
+        return
+
+    print(f'[INFO] File input terdeteksi: "{input_filename}"')
+    all_sheets = load_all_sheets_data(input_filename)
+    if not all_sheets:
+        print("[WARNING] File terbaca kosong.")
+        press_to_continue()
+        return
+
+    sheet_name = list(all_sheets.keys())[0]
+    headers, rows_data = all_sheets[sheet_name]
+
+    try:
+        chunk_size = int(input("\nMasukkan jumlah baris per file pecahan (contoh: 1000): ").strip())
+        if chunk_size <= 0: raise ValueError()
+    except ValueError:
+        print("[ERROR] Jumlah baris harus berupa angka bulat positif!")
+        press_to_continue()
+        return
+
+    print("\nPilih Format Output Tujuan untuk File Pecahan:")
+    print("    [1] XLSX (Microsoft Excel Workbook)")
+    print("    [2] TXT  (Tab-separated values)")
+    print("    [3] CSV  (Standar / Minimal Quoting)")
+    print("    [4] CSV  (Full Quoting / Dibungkus Tanda Kutip Ganda)")
+    choice = input("Masukkan pilihan format (1/2/3/4) [Default: 3]: ").strip()
+    if not choice: choice = '3'
+
+    timestamp_str = get_unique_timestamp()
+    output_prefix = input(f"Masukkan nama awalan file output [Default: hasil_pecah_{timestamp_str}]: ").strip()
+    if not output_prefix: 
+        output_prefix = f"hasil_pecah_{timestamp_str}"
+    else:
+        output_prefix = f"{output_prefix}_{timestamp_str}"
+
+    dir_path = os.path.dirname(os.path.abspath(input_filename))
+
+    print("\n[INFO] Memproses pemecahan file...")
+    try:
+        total_rows = len(rows_data)
+        file_index = 1
+        for i in range(0, total_rows, chunk_size):
+            chunk = rows_data[i:i + chunk_size]
+            if choice == '2':
+                output_filename = os.path.join(dir_path, f"{output_prefix}_part_{file_index}.txt")
+                def write_txt(path):
+                    with open(path, 'w', encoding='utf-8', newline='') as f:
+                        if headers: f.write('\t'.join(headers) + '\n')
+                        for row in chunk: f.write('\t'.join(row) + '\n')
+                if not save_file_safely(write_txt, output_filename): break
+            elif choice == '3':
+                output_filename = os.path.join(dir_path, f"{output_prefix}_part_{file_index}.csv")
+                def write_csv_min(path):
+                    with open(path, 'w', encoding='utf-8', newline='') as f:
+                        writer = csv.writer(f, quoting=csv.QUOTE_MINIMAL)
+                        if headers: writer.writerow(headers)
+                        writer.writerows(chunk)
+                if not save_file_safely(write_csv_min, output_filename): break
+            elif choice == '4':
+                output_filename = os.path.join(dir_path, f"{output_prefix}_part_{file_index}.csv")
+                def write_csv_all(path):
+                    with open(path, 'w', encoding='utf-8', newline='') as f:
+                        writer = csv.writer(f, quoting=csv.QUOTE_ALL)
+                        if headers: writer.writerow(headers)
+                        writer.writerows(chunk)
+                if not save_file_safely(write_csv_all, output_filename): break
+            else:
+                output_filename = os.path.join(dir_path, f"{output_prefix}_part_{file_index}.xlsx")
+                def write_xlsx(path):
+                    wb_out = openpyxl.Workbook()
+                    ws_out = wb_out.active
+                    ws_out.title = f"Part_{file_index}"
+                    if headers: ws_out.append(headers)
+                    for row in chunk: ws_out.append(row)
+                    wb_out.save(path)
+                if not save_file_safely(write_xlsx, output_filename): break
+
+            print(f'    [BERHASIL] Terbuat: "{output_filename}" ({len(chunk)} baris)')
+            file_index += 1
+
+        print(f"\n[SELESAI] Total {file_index - 1} file pecahan berhasil dibuat di folder input.")
+    except Exception as e:
+        print(f"[FATAL ERROR] Gagal memecah file: {e}")
+    press_to_continue()
+
+# =============================================================================
+# MODUL 2: UNIVERSAL DATA MERGER
+# =============================================================================
+def run_merger():
+    clear_screen()
+    print("=" * 70)
+    print("            MODUL 2: UNIVERSAL MULTI-MODE DATA MERGER")
+    print("              Copyright (c) Hendrawan CBS 2026")
+    print("=" * 70)
+    print(" Pilih Metode Penggabungan:")
+    print("    [1] Input Nama File Satu per Satu (Manual List)")
+    print("    [2] Input Berdasarkan Kata Depan (Prefix Match)")
+    print("    [3] Input Nama Folder (Otomatis Baca Semua File di Dalam Folder)")
+    print("    [0] Kembali ke Menu Utama")
+    print("=" * 70)
+
+    mode = input('Masukkan pilihan mode (0-3): ').strip()
+    if mode == '0':
+        return
+
+    files_to_merge, folder_path = [], '.'
+
+    if mode == '1':
+        folder_path = clean_path(input('Masukkan path folder (Tekan Enter jika di folder yang sama): ').strip() or '.')
+        print('\nMasukkan nama file / path / Drag & Drop satu per satu. Ketik "done" jika selesai.')
+        while True:
+            raw_f = input('File berikutnya: ').strip()
+            if not raw_f or raw_f.lower() == 'done': break
+            found_path = clean_path(raw_f)
+            if not os.path.exists(found_path):
+                for ext in ['', '.csv', '.txt', '.xlsx', '.xls', '.dat']:
+                    full_p = os.path.join(folder_path, raw_f + ext)
+                    if os.path.exists(full_p):
+                        found_path = full_p
+                        break
+            if os.path.exists(found_path):
+                files_to_merge.append(found_path)
+                print(f'    -> Ditambahkan: {os.path.basename(found_path)}')
+            else:
+                print(f'    [WARNING] File "{raw_f}" tidak ditemukan.')
+    elif mode == '2':
+        folder_path = clean_path(input('Masukkan path folder (Tekan Enter jika di folder yang sama): ').strip() or '.')
+        prefix = input('Masukkan kata depan (prefix) nama file: ').strip()
+        if not prefix:
+            print('[ERROR] Prefix tidak boleh kosong.')
+            press_to_continue()
+            return
+        files_to_merge = sorted(glob.glob(os.path.join(folder_path, f'{prefix}*.*')))
+    elif mode == '3':
+        folder_path = clean_path(input('Masukkan path folder target (atau Drag & Drop foldernya): ').strip() or '.')
+        for pat in ['*.csv', '*.txt', '*.xlsx', '*.xls', '*.dat']:
+            files_to_merge.extend(glob.glob(os.path.join(folder_path, pat)))
+        files_to_merge = sorted(files_to_merge)
+    else:
+        print('[ERROR] Pilihan mode tidak valid.')
+        press_to_continue()
+        return
+
+    if not files_to_merge:
+        print('[WARNING] Tidak ada file yang terkumpul untuk digabungkan.')
+        press_to_continue()
+        return
+
+    folder_path = os.path.abspath(folder_path)
+    print(f'\n[INFO] Total {len(files_to_merge)} file akan digabungkan.')
+    
+    print('\nPilih Format Output Hasil Gabungan:')
+    print('    [1] XLSX (Microsoft Excel Workbook)')
+    print('    [2] TXT  (Tab-separated values)')
+    print('    [3] CSV  (Standar / Minimal Quoting)')
+    print('    [4] CSV  (Full Quoting / Dibungkus Tanda Kutip Ganda)')
+    choice = input('Masukkan pilihan format (1/2/3/4) [Default: 1]: ').strip() or '1'
+
+    timestamp_str = get_unique_timestamp()
+    output_name_input = input(f'Masukkan nama file hasil gabungan [Default: master_gabungan_{timestamp_str}]: ').strip()
+    if not output_name_input:
+        output_name = f'master_gabungan_{timestamp_str}'
+    else:
+        output_name = f'{output_name_input}_{timestamp_str}'
+
+    if choice == '2': output_filename = os.path.join(folder_path, output_name + '.txt')
+    elif choice in ['3', '4']: output_filename = os.path.join(folder_path, output_name + '.csv')
+    else: output_filename = os.path.join(folder_path, output_name + '.xlsx')
+
+    if output_filename in files_to_merge: files_to_merge.remove(output_filename)
+
+    print('\n[INFO] Memulai penggabungan data...')
+    master_headers, master_rows = [], []
+    try:
+        for i, file_path in enumerate(files_to_merge):
+            print(f' -> Memproses: {os.path.basename(file_path)}')
+            sheets = load_all_sheets_data(file_path)
+            if not sheets: continue
+            first_sheet_key = list(sheets.keys())[0]
+            headers, rows = sheets[first_sheet_key]
+            if i == 0: master_headers = headers
+            master_rows.extend(rows)
+
+        if choice == '2':
+            def save_m_txt(path):
+                with open(path, 'w', encoding='utf-8', newline='') as f:
+                    if master_headers: f.write('\t'.join(master_headers) + '\n')
+                    for row in master_rows: f.write('\t'.join(row) + '\n')
+            save_file_safely(save_m_txt, output_filename)
+        elif choice == '3':
+            def save_m_csv1(path):
+                with open(path, 'w', encoding='utf-8', newline='') as f:
+                    writer = csv.writer(f, quoting=csv.QUOTE_MINIMAL)
+                    if master_headers: writer.writerow(master_headers)
+                    writer.writerows(master_rows)
+            save_file_safely(save_m_csv1, output_filename)
+        elif choice == '4':
+            def save_m_csv2(path):
+                with open(path, 'w', encoding='utf-8', newline='') as f:
+                    writer = csv.writer(f, quoting=csv.QUOTE_ALL)
+                    if master_headers: writer.writerow(master_headers)
+                    writer.writerows(master_rows)
+            save_file_safely(save_m_csv2, output_filename)
+        else:
+            def save_m_xlsx(path):
+                wb_out = openpyxl.Workbook()
+                ws_out = wb_out.active
+                ws_out.title = 'MasterData'
+                if master_headers: ws_out.append(master_headers)
+                for row in master_rows: ws_out.append(row)
+                wb_out.save(path)
+            save_file_safely(save_m_xlsx, output_filename)
+
+        print(f'[BERHASIL] File gabungan disimpan di: "{output_filename}" ({len(master_rows)} baris)')
+    except Exception as e:
+        print(f'[FATAL ERROR] Gagal menggabungkan file: {e}')
+    press_to_continue()
+
+# =============================================================================
+# MODUL 3: UNIVERSAL DATA VALIDATOR
+# =============================================================================
+def validate_date_value(date_str, date_format):
+    if not date_str or not str(date_str).strip(): return False
+    date_str = str(date_str).strip()
+    if date_format == "iso":
+        if len(date_str) != 8 or not date_str.isdigit(): return False
+        try:
+            datetime.date(int(date_str[0:4]), int(date_str[4:6]), int(date_str[6:8]))
+            return True
+        except ValueError: return False
+    elif date_format == "as400":
+        if len(date_str) != 7 or not date_str.isdigit(): return False
+        flag, yr, mo, dy = int(date_str[0]), int(date_str[1:3]), int(date_str[3:5]), int(date_str[5:7])
+        full_yr = (1900 + yr) if flag == 0 else ((2000 + yr) if flag == 1 else None)
+        if not full_yr: return False
+        try:
+            datetime.date(full_yr, mo, dy)
+            return True
+        except ValueError: return False
+    return False
+
+def run_validator():
+    clear_screen()
+    print("=" * 70)
+    print("            MODUL 3: UNIVERSAL INTERACTIVE DATA VALIDATOR")
+    print("              Copyright (c) Hendrawan CBS 2026")
+    print("=" * 70)
+
+    input_filename = resolve_input_file("Masukkan file input (Ketik nama, path lengkap, atau Drag & Drop file): ")
+    if not input_filename or not os.path.exists(input_filename):
+        print(f'[ERROR] File tidak ditemukan atau path tidak valid.')
+        press_to_continue()
+        return
+
+    print(f'[INFO] File input terdeteksi: "{input_filename}"')
+    print("\n[INFO] Membaca file dan memuat seluruh sheet...")
+    
+    all_sheets = load_all_sheets_data(input_filename)
+    if not all_sheets:
+        print("[WARNING] File terbaca kosong atau gagal dimuat.")
+        press_to_continue()
+        return
+
+    sheet_names = list(all_sheets.keys())
+    print(f"[INFO] Ditemukan {len(sheet_names)} Sheet: {', '.join(sheet_names)}")
+
+    print("\nPilih Bentuk Output Hasil Validasi:")
+    print("    [1] Hanya Tampilkan Report di Terminal (Report-Only)")
+    print("    [2] Generate File Output (Simpan File Lolos & Log Error Excel)")
+    print("    [3] Tampilkan Report di Terminal & Simpan ke File TXT (Custom Nama)")
+    output_mode_choice = input("Masukkan pilihan mode output (1/2/3) [Default: 2]: ").strip() or '2'
+
+    dir_path = os.path.dirname(os.path.abspath(input_filename))
+    timestamp_str = get_unique_timestamp()
+
+    rules_per_sheet = {
+        s: {
+            "unique_cols": [], "composite_unique_rules": [], "required_cols": [], 
+            "numeric_cols": [], "length_rules": {}, "date_rules": {}, "regex_rules": {}, 
+            "if_then_rules": [], "enum_rules": []
+        } for s in sheet_names
+    }
+
+    while True:
+        clear_screen()
+        print("=" * 70)
+        print("            MODUL 3: KONFIGURASI ATURAN VALIDASI LINTAS SHEET")
+        print("              Copyright (c) Hendrawan CBS 2026")
+        print("=" * 70)
+        print(" Daftar Sheet yang Tersedia:")
+        for idx, s in enumerate(sheet_names, 1):
+            print(f"    [{idx}] Sheet: {s} (Total Baris: {len(all_sheets[s][1])})")
+        print("-" * 70)
+        print("    [1] Tambah Aturan Cek Keunikan (Unique: Single / Multi-Kolom)")
+        print("    [2] Tambah Aturan Wajib Diisi (Required)")
+        print("    [3] Tambah Aturan Angka Murni (Numeric)")
+        print("    [4] Tambah Aturan Panjang Karakter (Length: Sama Dengan / Max / Min)")
+        print("    [5] Tambah Aturan Validasi Tanggal (Date)")
+        print("    [6] Tambah Aturan Pola Format (Regex Pattern Otomatis / Custom)")
+        print("    [7] Tambah Aturan Bersyarat (IF-THEN Antar Kolom)")
+        print("    [8] Tambah Aturan Enum / LOV (Single / Multi-Kolom: Manual / Referensi File)")
+        print("    [9] 📋 LIHAT RINGKASAN ATURAN (Cek sebelum eksekusi)")
+        print("    [0] SELESAI & JALANKAN PEMINDAIAN SEMUA SHEET")
+        print("    [B] 🔙 KEMBALI KE MENU UTAMA (Batalkan)")
+        print("=" * 70)
+
+        choice = input("Pilih menu (1-9, 0, atau B): ").strip().upper()
+        
+        if choice == 'B':
+            return
+        elif choice == '0':
+            print("\n" + "=" * 70)
+            print(" 📋 RINGKASAN AKHIR ATURAN YANG AKAN DIJALANKAN:")
+            print("=" * 70)
+            total_rules_count = 0
+            for sname in sheet_names:
+                rd = rules_per_sheet[sname]
+                sheet_total = (len(rd["unique_cols"]) + len(rd["composite_unique_rules"]) + 
+                               len(rd["required_cols"]) + len(rd["numeric_cols"]) + 
+                               len(rd["length_rules"]) + len(rd["date_rules"]) + 
+                               len(rd["regex_rules"]) + len(rd["if_then_rules"]) + len(rd["enum_rules"]))
+                if sheet_total > 0:
+                    print(f"  📂 Sheet: [{sname}]")
+                    if rd["unique_cols"]: print(f"     - Unique (Single) : {', '.join(rd['unique_cols'])}")
+                    if rd["composite_unique_rules"]:
+                        for cu in rd["composite_unique_rules"]:
+                            print(f"     - Unique (Multi)  : Kombinasi [{', '.join(cu)}]")
+                    if rd["required_cols"]: print(f"     - Required        : {', '.join(rd['required_cols'])}")
+                    if rd["numeric_cols"]: print(f"     - Numeric         : {', '.join(rd['numeric_cols'])}")
+                    if rd["length_rules"]: 
+                        l_desc_list = []
+                        for k, l_info in rd['length_rules'].items():
+                            l_desc_list.append(f"{k} ({l_info['mode'].upper()}: {l_info['val']} digit)")
+                        print(f"     - Length          : {', '.join(l_desc_list)}")
+                    if rd["date_rules"]: print(f"     - Date            : {', '.join([f'{k} ({v.upper()})' for k,v in rd['date_rules'].items()])}")
+                    if rd["regex_rules"]: 
+                        for r_col, r_info in rd["regex_rules"].items():
+                            print(f"     - Regex           : Kolom [{r_col}] (Format: {r_info['desc']} | Pola: {r_info['pattern']})")
+                    if rd["if_then_rules"]:
+                        for r_it in rd["if_then_rules"]:
+                            print(f"     - IF-THEN         : IF [{r_it['cond_col']} {r_it['trigger_mode']} '{r_it['cond_val']}'] THEN [{r_it['target_col']}] {r_it['action_mode']}")
+                    if rd["enum_rules"]:
+                        for r_en in rd["enum_rules"]:
+                            if r_en.get("is_multi"):
+                                print(f"     - Enum (Multi)    : Kombinasi [{', '.join(r_en['col_names'])}] ({r_en['source_type']})")
+                            else:
+                                print(f"     - Enum (Single)   : Kolom [{r_en['col_name']}] ({r_en['source_type']})")
+                    total_rules_count += sheet_total
+            
+            if total_rules_count == 0:
+                print("  [!] PERINGATAN: Belum ada aturan validasi yang ditambahkan!")
+            print("=" * 70)
+            
+            confirm = input("[?] Apakah Anda yakin ingin langsung menjalankan pemindaian? (y/n) [Default: y]: ").strip().lower()
+            if confirm == 'n':
+                continue
+            else:
+                break
+
+        elif choice == '9':
+            clear_screen()
+            print("=" * 70)
+            print("            MODUL 3: RINGKASAN SEMENTARA ATURAN VALIDASI")
+            print("              Copyright (c) Hendrawan CBS 2026")
+            print("=" * 70)
+            has_rule = False
+            for sname in sheet_names:
+                rd = rules_per_sheet[sname]
+                sheet_total = (len(rd["unique_cols"]) + len(rd["composite_unique_rules"]) + 
+                               len(rd["required_cols"]) + len(rd["numeric_cols"]) + 
+                               len(rd["length_rules"]) + len(rd["date_rules"]) + 
+                               len(rd["regex_rules"]) + len(rd["if_then_rules"]) + len(rd["enum_rules"]))
+                if sheet_total > 0:
+                    has_rule = True
+                    print(f"  📂 Sheet: [{sname}]")
+                    if rd["unique_cols"]: print(f"     - Unique (Single) : {', '.join(rd['unique_cols'])}")
+                    if rd["composite_unique_rules"]:
+                        for cu in rd["composite_unique_rules"]:
+                            print(f"     - Unique (Multi)  : Kombinasi [{', '.join(cu)}]")
+                    if rd["required_cols"]: print(f"     - Required        : {', '.join(rd['required_cols'])}")
+                    if rd["numeric_cols"]: print(f"     - Numeric         : {', '.join(rd['numeric_cols'])}")
+                    if rd["length_rules"]: 
+                        l_desc_list = []
+                        for k, l_info in rd['length_rules'].items():
+                            l_desc_list.append(f"{k} ({l_info['mode'].upper()}: {l_info['val']} digit)")
+                        print(f"     - Length          : {', '.join(l_desc_list)}")
+                    if rd["date_rules"]: print(f"     - Date            : {', '.join([f'{k} ({v.upper()})' for k,v in rd['date_rules'].items()])}")
+                    if rd["regex_rules"]: 
+                        for r_col, r_info in rd["regex_rules"].items():
+                            print(f"     - Regex           : Kolom [{r_col}] (Format: {r_info['desc']} | Pola: {r_info['pattern']})")
+                    if rd["if_then_rules"]:
+                        for r_it in rd["if_then_rules"]:
+                            print(f"     - IF-THEN         : IF [{r_it['cond_col']} {r_it['trigger_mode']} '{r_it['cond_val']}'] THEN [{r_it['target_col']}] {r_it['action_mode']}")
+                    if rd["enum_rules"]:
+                        for r_en in rd["enum_rules"]:
+                            if r_en.get("is_multi"):
+                                print(f"     - Enum (Multi)    : Kombinasi [{', '.join(r_en['col_names'])}] ({r_en['source_type']})")
+                            else:
+                                print(f"     - Enum (Single)   : Kolom [{r_en['col_name']}] ({r_en['source_type']})")
+                    print("-" * 50)
+            if not has_rule:
+                print("  [!] Belum ada aturan yang ditambahkan sama sekali.")
+                print("=" * 70)
+            press_to_continue()
+
+        elif choice in ['1', '2', '3', '4', '5', '6', '7', '8']:
+            if len(sheet_names) == 1:
+                target_sheet = sheet_names[0]
+                print(f"[INFO] Otomatis memilih Sheet: {target_sheet}")
+            else:
+                s_pil = input(f"Pilih nomor Sheet (1-{len(sheet_names)}) atau ketik 'b' untuk kembali: ").strip()
+                if s_pil.upper() == 'B':
+                    continue
+                if s_pil.isdigit() and 1 <= int(s_pil) <= len(sheet_names):
+                    target_sheet = sheet_names[int(s_pil)-1]
+                else:
+                    print("[!] Pilihan sheet tidak valid.")
+                    input("Tekan ENTER untuk lanjut...")
+                    continue
+
+            headers, rows_data = all_sheets[target_sheet]
+            show_columns_reference(headers, target_sheet)
+
+            if choice == '1':
+                print("\nPilih Tipe Cek Keunikan:")
+                print("    [1] Unik Berdasarkan 1 Kolom Saja (Single Column Unique)")
+                print("    [2] Unik Berdasarkan Kombinasi Multi-Kolom (Composite Unique)")
+                print("    [B] Kembali")
+                u_type = input("Pilih tipe unique (1-2 atau B): ").strip().upper()
+                if u_type == 'B': continue
+
+                if u_type == '1':
+                    col_input = input("Masukkan Nomor atau Nama Kolom yang HARUS UNIK (atau 'b' batal): ").strip()
+                    if col_input.upper() == 'B': continue
+                    if col_input.isdigit():
+                        idx = int(col_input) - 1
+                        if 0 <= idx < len(headers): col_input = headers[idx]
+                    if col_input in headers:
+                        if col_input not in rules_per_sheet[target_sheet]["unique_cols"]:
+                            rules_per_sheet[target_sheet]["unique_cols"].append(col_input)
+                        print(f"    [OK] Aturan Unique (Single) ditambahkan pada Kolom: [{col_input}]")
+                    else: print(f"    [!] Kolom '{col_input}' tidak ditemukan.")
+                elif u_type == '2':
+                    cols_str = input("Masukkan Nomor/Nama Kolom yang dikombinasikan (pisahkan koma, cth: 1,2) atau 'b' batal: ").strip()
+                    if cols_str.upper() == 'B': continue
+                    parts = [p.strip() for p in cols_str.split(',')]
+                    resolved_cols = []
+                    for p in parts:
+                        if p.isdigit():
+                            idx = int(p) - 1
+                            if 0 <= idx < len(headers): resolved_cols.append(headers[idx])
+                        elif p in headers:
+                            resolved_cols.append(p)
+                    
+                    if len(resolved_cols) >= 2:
+                        rules_per_sheet[target_sheet]["composite_unique_rules"].append(resolved_cols)
+                        print(f"    [OK] Aturan Unique (Multi-Kolom) [{', '.join(resolved_cols)}] berhasil ditambahkan!")
+                    else:
+                        print("    [!] Minimal harus memilih 2 kolom valid untuk kombinasi unik.")
+                input("Tekan ENTER untuk lanjut...")
+
+            elif choice == '2':
+                col_input = input("Masukkan Nomor atau Nama Kolom yang WAJIB DIISI (atau 'b' batal): ").strip()
+                if col_input.upper() == 'B': continue
+                if col_input.isdigit():
+                    idx = int(col_input) - 1
+                    if 0 <= idx < len(headers): col_input = headers[idx]
+                if col_input in headers:
+                    if col_input not in rules_per_sheet[target_sheet]["required_cols"]:
+                        rules_per_sheet[target_sheet]["required_cols"].append(col_input)
+                    print(f"    [OK] Aturan Required ditambahkan pada [{target_sheet}] -> Kolom: [{col_input}]")
+                else: print(f"    [!] Kolom '{col_input}' tidak ditemukan.")
+                input("Tekan ENTER untuk lanjut...")
+
+            elif choice == '3':
+                col_input = input("Masukkan Nomor atau Nama Kolom ANGKA MURNI (atau 'b' batal): ").strip()
+                if col_input.upper() == 'B': continue
+                if col_input.isdigit():
+                    idx = int(col_input) - 1
+                    if 0 <= idx < len(headers): col_input = headers[idx]
+                if col_input in headers:
+                    if col_input not in rules_per_sheet[target_sheet]["numeric_cols"]:
+                        rules_per_sheet[target_sheet]["numeric_cols"].append(col_input)
+                    print(f"    [OK] Aturan Numeric ditambahkan pada [{target_sheet}] -> Kolom: [{col_input}]")
+                else: print(f"    [!] Kolom '{col_input}' tidak ditemukan.")
+                input("Tekan ENTER untuk lanjut...")
+
+            elif choice == '4':
+                col_input = input("Masukkan Nomor atau Nama Kolom untuk Panjang Karakter (atau 'b' batal): ").strip()
+                if col_input.upper() == 'B': continue
+                if col_input.isdigit():
+                    idx = int(col_input) - 1
+                    if 0 <= idx < len(headers): col_input = headers[idx]
+                
+                if col_input not in headers:
+                    print(f"    [!] Kolom '{col_input}' tidak ditemukan.")
+                    input("    Tekan ENTER untuk lanjut...")
+                    continue
+
+                print("\nPilih Jenis Validasi Panjang Karakter:")
+                print("    [1] Sama Dengan (Exact Length)")
+                print("    [2] Panjang Maksimal (Max Length)")
+                print("    [3] Panjang Minimal (Min Length)")
+                l_mode_choice = input("Pilih jenis mode panjang (1-3) [Default: 1]: ").strip() or '1'
+                
+                mode_map = {'1': 'exact', '2': 'max', '3': 'min'}
+                selected_mode = mode_map.get(l_mode_choice, 'exact')
+
+                length_str = input(f"Berapa batas jumlah digit untuk mode [{selected_mode.upper()}]?: ").strip()
+                if length_str.isdigit():
+                    limit_val = int(length_str)
+                    rules_per_sheet[target_sheet]["length_rules"][col_input] = {
+                        "mode": selected_mode,
+                        "val": limit_val
+                    }
+                    print(f"    [OK] Aturan Length ({selected_mode.upper()} {limit_val} digit) ditambahkan pada [{target_sheet}] -> Kolom: [{col_input}]")
+                else:
+                    print(f"    [!] Batas panjang karakter tidak valid.")
+                input("Tekan ENTER untuk lanjut...")
+
+            elif choice == '5':
+                col_input = input("Masukkan Nomor atau Nama Kolom Tanggal (atau 'b' batal): ").strip()
+                if col_input.upper() == 'B': continue
+                if col_input.isdigit():
+                    idx = int(col_input) - 1
+                    if 0 <= idx < len(headers): col_input = headers[idx]
+                print("    Pilih Format: [1] ISO (YYYYMMDD)  [2] AS/400 Julian (CYYMMDD)")
+                fmt_choice = input("    Pilihan format (1/2): ").strip()
+                if col_input in headers and fmt_choice in ['1', '2']:
+                    f_type = 'iso' if fmt_choice == '1' else 'as400'
+                    rules_per_sheet[target_sheet]["date_rules"][col_input] = f_type
+                    print(f"    [OK] Aturan Date ({f_type.upper()}) ditambahkan pada [{target_sheet}] -> Kolom: [{col_input}]")
+                else: print(f"    [!] Kolom atau format tanggal tidak valid.")
+                input("Tekan ENTER untuk lanjut...")
+
+            elif choice == '6':
+                print("\n" + "="*60)
+                print(" --- KONFIGURASI VALIDASI REGEX (POLA FORMAT) ---")
+                print("="*60)
+                col_input = input("Masukkan Nomor atau Nama Kolom yang akan dicek (atau 'b' batal): ").strip()
+                if col_input.upper() == 'B': continue
+                if col_input.isdigit():
+                    idx = int(col_input) - 1
+                    if 0 <= idx < len(headers): col_input = headers[idx]
+
+                if col_input not in headers:
+                    print("    [!] Kolom tidak ditemukan.")
+                    input("    Tekan ENTER untuk lanjut...")
+                    continue
+
+                print("\nPilih Jenis Pola Format (Regex Preset):")
+                print("    [1] Email Valid")
+                print("    [2] Nomor Telepon / HP (10-14 digit)")
+                print("    [3] Alphanumeric Kapital & Angka")
+                print("    [4] Hanya Huruf Saja (a-z / A-Z)")
+                print("    [5] Nama Orang / Huruf & Spasi Saja")
+                print("    [6] Custom Regex")
+                regex_choice = input("Pilih jenis pola (1-6): ").strip()
+
+                if regex_choice == '1':
+                    pattern, desc = r"^[\w\.-]+@[\w\.-]+\.\w+$", "Format Email Valid"
+                elif regex_choice == '2':
+                    pattern, desc = r"^[0-9]{10,14}$", "Nomor Telepon (10-14 Digit)"
+                elif regex_choice == '3':
+                    pattern, desc = r"^[A-Z0-9]+$", "Alphanumeric Kapital & Angka"
+                elif regex_choice == '4':
+                    print("\n    Pilih variasi huruf:")
+                    print("    [A] Hanya Huruf Kecil Saja (a-z)")
+                    print("    [B] Hanya Huruf Besar Saja (A-Z)")
+                    print("    [C] Huruf Campuran / Case-Insensitive (a-z / A-Z)")
+                    sub_opt = input("    Pilih variasi (A/B/C) [Default: C]: ").strip().upper() or 'C'
+                    if sub_opt == 'A':
+                        pattern, desc = r"^[a-z]+$", "Hanya Huruf Kecil (a-z)"
+                    elif sub_opt == 'B':
+                        pattern, desc = r"^[A-Z]+$", "Hanya Huruf Besar (A-Z)"
+                    else:
+                        pattern, desc = r"^[a-zA-Z]+$", "Hanya Huruf (a-z / A-Z)"
+                elif regex_choice == '5':
+                    pattern, desc = r"^[a-zA-Z\s]+$", "Nama / Huruf & Spasi Saja"
+                elif regex_choice == '6':
+                    pattern = input("Masukkan pola Custom Regex Anda: ").strip()
+                    desc = f"Custom: {pattern}"
+                else:
+                    print("    [!] Pilihan tidak valid.")
+                    input("    Tekan ENTER untuk lanjut...")
+                    continue
+
+                if pattern:
+                    rules_per_sheet[target_sheet]["regex_rules"][col_input] = {
+                        "pattern": pattern,
+                        "desc": desc
+                    }
+                    print(f"\n    [OK] Aturan Regex [{desc}] berhasil ditambahkan pada Kolom [{col_input}]!")
+                input("    Tekan ENTER untuk lanjut...")
+
+            elif choice == '7':
+                print("\n" + "="*60)
+                print(" --- ATURAN BERSYARAT (IF-THEN) ---")
+                print("="*60)
+                
+                cond_input = input("1. Pilih Kolom SYARAT (Nomor/Nama atau 'b' batal): ").strip()
+                if cond_input.upper() == 'B': continue
+                if cond_input.isdigit():
+                    idx = int(cond_input) - 1
+                    if 0 <= idx < len(headers): cond_input = headers[idx]
+
+                if cond_input not in headers:
+                    print("    [!] Kolom syarat tidak ditemukan.")
+                    input("    Tekan ENTER untuk lanjut...")
+                    continue
+
+                print(f"    Kondisi untuk kolom [{cond_input}]:")
+                print("    [1] Jika bernilai sama dengan...")
+                print("    [2] Jika tidak kosong")
+                print("    [3] Jika kosong")
+                trig_choice = input("    Pilih (1-3): ").strip()
+
+                cond_val = ""
+                if trig_choice == '1':
+                    cond_val = input("    -> Masukkan nilai spesifik: ").strip()
+                    trigger_mode = "equals"
+                elif trig_choice == '2': trigger_mode = "not_empty"
+                elif trig_choice == '3': trigger_mode = "empty"
+                else:
+                    print("    [!] Pilihan tidak valid.")
+                    input("    Tekan ENTER untuk lanjut...")
+                    continue
+
+                target_input = input("\n2. Pilih Kolom TARGET (Nomor/Nama): ").strip()
+                if target_input.isdigit():
+                    idx = int(target_input) - 1
+                    if 0 <= idx < len(headers): target_input = headers[idx]
+
+                if target_input not in headers:
+                    print("    [!] Kolom target tidak ditemukan.")
+                    input("    Tekan ENTER untuk lanjut...")
+                    continue
+
+                print(f"    Aturan untuk kolom target [{target_input}]:")
+                print("    [1] Wajib Terisi")
+                print("    [2] Harus Angka Murni")
+                print("    [3] Harus Sama Dengan nilai tertentu")
+                action_choice = input("    Pilih (1-3): ").strip()
+
+                target_val = ""
+                if action_choice == '1': action_mode = "wajib_terisi"
+                elif action_choice == '2': action_mode = "harus_angka"
+                elif action_choice == '3':
+                    target_val = input("    -> Masukkan nilai wajib pada target: ").strip()
+                    action_mode = "harus_sama_dengan"
+                else:
+                    print("    [!] Pilihan tidak valid.")
+                    input("    Tekan ENTER untuk lanjut...")
+                    continue
+
+                rules_per_sheet[target_sheet]["if_then_rules"].append({
+                    "cond_col": cond_input, "trigger_mode": trigger_mode, "cond_val": cond_val,
+                    "target_col": target_input, "action_mode": action_mode, "target_val": target_val
+                })
+                print(f"\n    [OK] Aturan IF-THEN berhasil ditambahkan!")
+                input("    Tekan ENTER untuk lanjut...")
+
+            elif choice == '8':
+                print("\n" + "="*60)
+                print(" --- KONFIGURASI ATURAN ENUM / LIST OF VALUES (LOV) ---")
+                print("="*60)
+                print("Pilih Tipe Validasi Enum:")
+                print("    [1] Enum Berdasarkan 1 Kolom Saja (Single Column Enum)")
+                print("    [2] Enum Berdasarkan Kombinasi Multi-Kolom (Composite / Multi-Column Enum)")
+                print("    [B] Kembali")
+                e_type = input("Pilih tipe enum (1-2 atau B): ").strip().upper()
+                if e_type == 'B': continue
+                if e_type not in ['1', '2']:
+                    print("    [!] Pilihan tipe enum tidak valid.")
+                    input("    Tekan ENTER untuk lanjut...")
+                    continue
+
+                target_cols = []
+                if e_type == '1':
+                    col_input = input("Masukkan Nomor atau Nama Kolom Target di file utama (atau 'b' batal): ").strip()
+                    if col_input.upper() == 'B': continue
+                    if col_input.isdigit():
+                        idx = int(col_input) - 1
+                        if 0 <= idx < len(headers): col_input = headers[idx]
+
+                    if col_input not in headers:
+                        print("    [!] Kolom tidak ditemukan.")
+                        input("    Tekan ENTER untuk lanjut...")
+                        continue
+                    target_cols = [col_input]
+                else:
+                    cols_str = input("Masukkan Nomor/Nama Kolom Target di file utama (pisahkan koma, cth: 1,2) atau 'b' batal: ").strip()
+                    if cols_str.upper() == 'B': continue
+                    parts = [p.strip() for p in cols_str.split(',') if p.strip()]
+                    for p in parts:
+                        if p.isdigit():
+                            idx = int(p) - 1
+                            if 0 <= idx < len(headers): target_cols.append(headers[idx])
+                        elif p in headers:
+                            target_cols.append(p)
+                        else:
+                            matched_c = [h for h in headers if p.lower() == h.lower()]
+                            if matched_c: target_cols.append(matched_c[0])
+
+                    if len(target_cols) < 2 or len(target_cols) != len(parts):
+                        print("    [!] Minimal harus memilih 2 kolom valid dan pastikan semua kolom yang dimasukkan benar.")
+                        input("    Tekan ENTER untuk lanjut...")
+                        continue
+
+                print("\nPilih Sumber Daftar Nilai (Enum Source):")
+                print("    [1] Ketik Manual Daftar Nilai")
+                print("    [2] Ambil Referensi dari File / Dokumen Lain")
+                src_choice = input("Pilih sumber (1-2): ").strip()
+
+                allowed_values = set()
+                source_desc = ""
+
+                if src_choice == '1':
+                    if e_type == '1':
+                        raw_vals = input("-> Masukkan daftar nilai (pisahkan dengan koma): ").strip()
+                        if raw_vals:
+                            allowed_values = set(v.strip() for v in raw_vals.split(',') if v.strip())
+                            source_desc = f"Manual Input ({len(allowed_values)} opsi)"
+                    else:
+                        num_t = len(target_cols)
+                        contoh_pair = "|".join([f"Val{i+1}" for i in range(num_t)])
+                        print(f"    [INFO] Format: pisahkan antar kolom dengan '|', pisahkan antar kombinasi dengan koma ','.")
+                        print(f"    Contoh ({', '.join(target_cols)}): {contoh_pair}, ...")
+                        raw_vals = input("-> Masukkan daftar kombinasi nilai: ").strip()
+                        if raw_vals:
+                            for combo_str in raw_vals.split(','):
+                                combo_str = combo_str.strip()
+                                if not combo_str: continue
+                                vals = tuple(v.strip() for v in combo_str.split('|'))
+                                if len(vals) == num_t:
+                                    allowed_values.add(vals)
+                                else:
+                                    print(f"    [!] Peringatan: Kombinasi '{combo_str}' dilewati (jumlah kolom harus {num_t}).")
+                            if allowed_values:
+                                source_desc = f"Manual Input Multi-Kolom ({len(allowed_values)} kombinasi)"
+
+                elif src_choice == '2':
+                    ref_file_path = resolve_input_file("-> Masukkan path file master referensi: ")
+                    if not ref_file_path or not os.path.exists(ref_file_path):
+                        print("    [!] File referensi master tidak ditemukan.")
+                        input("    Tekan ENTER untuk lanjut...")
+                        continue
+
+                    ref_sheets = load_all_sheets_data(ref_file_path)
+                    if not ref_sheets:
+                        print("    [!] File referensi kosong.")
+                        input("    Tekan ENTER untuk lanjut...")
+                        continue
+
+                    ref_sheet_keys = list(ref_sheets.keys())
+                    ref_sheet_name = ref_sheet_keys[0]
+                    if len(ref_sheet_keys) > 1:
+                        print("\nDitemukan beberapa Sheet di file referensi:")
+                        for rs_i, rs_n in enumerate(ref_sheet_keys, 1):
+                            print(f"    [{rs_i}] {rs_n}")
+                        rs_p = input(f"Pilih nomor Sheet referensi (1-{len(ref_sheet_keys)}) [Default: 1]: ").strip()
+                        if rs_p.isdigit() and 1 <= int(rs_p) <= len(ref_sheet_keys):
+                            ref_sheet_name = ref_sheet_keys[int(rs_p)-1]
+
+                    ref_headers, ref_rows = ref_sheets[ref_sheet_name]
+                    show_columns_reference(ref_headers, ref_sheet_name)
+
+                    if e_type == '1':
+                        ref_col_input = input("Pilih Nomor atau Nama Kolom Acuan di file referensi: ").strip()
+                        ref_col_idx = None
+                        if ref_col_input.isdigit():
+                            rix = int(ref_col_input) - 1
+                            if 0 <= rix < len(ref_headers): ref_col_idx = rix
+                        else:
+                            exact_rc = [i for i, h in enumerate(ref_headers) if ref_col_input.lower() == h.lower()]
+                            if exact_rc:
+                                ref_col_idx = exact_rc[0]
+                            else:
+                                matched_rc = [i for i, h in enumerate(ref_headers) if ref_col_input.lower() in h.lower()]
+                                if matched_rc: ref_col_idx = matched_rc[0]
+
+                        if ref_col_idx is None:
+                            print("    [!] Kolom acuan referensi tidak valid.")
+                            input("    Tekan ENTER untuk lanjut...")
+                            continue
+
+                        ref_col_name = ref_headers[ref_col_idx]
+                        for r_row in ref_rows:
+                            if ref_col_idx < len(r_row) and r_row[ref_col_idx].strip():
+                                allowed_values.add(r_row[ref_col_idx].strip())
+
+                        source_desc = f"File: {os.path.basename(ref_file_path)} [{ref_col_name}] ({len(allowed_values)} nilai)"
+                    else:
+                        num_t = len(target_cols)
+                        print(f"    [INFO] Pilih {num_t} kolom acuan di file referensi sesuai urutan kolom target:")
+                        for i_tc, tc in enumerate(target_cols, 1):
+                            print(f"           Urutan {i_tc} -> untuk mencocokkan [{tc}]")
+                        ref_cols_input = input(f"Masukkan {num_t} Nomor/Nama Kolom Acuan (pisahkan koma, cth: 1,2): ").strip()
+                        ref_parts = [p.strip() for p in ref_cols_input.split(',') if p.strip()]
+                        ref_col_indices = []
+                        for rp in ref_parts:
+                            r_idx = None
+                            if rp.isdigit():
+                                rix = int(rp) - 1
+                                if 0 <= rix < len(ref_headers): r_idx = rix
+                            else:
+                                exact_rc = [i for i, h in enumerate(ref_headers) if rp.lower() == h.lower()]
+                                if exact_rc:
+                                    r_idx = exact_rc[0]
+                                else:
+                                    matched_rc = [i for i, h in enumerate(ref_headers) if rp.lower() in h.lower()]
+                                    if matched_rc: r_idx = matched_rc[0]
+                            if r_idx is not None:
+                                ref_col_indices.append(r_idx)
+
+                        if len(ref_col_indices) != num_t or len(ref_parts) != num_t:
+                            print(f"    [!] Jumlah kolom acuan valid harus tepat {num_t} sesuai urutan kolom target.")
+                            input("    Tekan ENTER untuk lanjut...")
+                            continue
+
+                        ref_col_names = [ref_headers[i] for i in ref_col_indices]
+                        for r_row in ref_rows:
+                            combo_tuple = tuple(
+                                str(r_row[ri]).strip() if ri < len(r_row) else ""
+                                for ri in ref_col_indices
+                            )
+                            if any(combo_tuple):
+                                allowed_values.add(combo_tuple)
+
+                        source_desc = f"File: {os.path.basename(ref_file_path)} [{', '.join(ref_col_names)}] ({len(allowed_values)} kombinasi)"
+
+                if allowed_values:
+                    is_multi = (e_type == '2')
+                    rule_label = f"Kombinasi [{', '.join(target_cols)}]" if is_multi else target_cols[0]
+                    rules_per_sheet[target_sheet]["enum_rules"].append({
+                        "is_multi": is_multi,
+                        "col_names": target_cols,
+                        "col_name": rule_label,
+                        "source_type": source_desc,
+                        "allowed_set": allowed_values
+                    })
+                    if is_multi:
+                        print(f"\n    [OK] Aturan Enum (Multi-Kolom) berhasil ditambahkan pada [{rule_label}]!")
+                    else:
+                        print(f"\n    [OK] Aturan Enum berhasil ditambahkan pada Kolom [{rule_label}]!")
+                else:
+                    print("    [!] Tidak ada daftar nilai referensi valid yang ditambahkan.")
+                input("    Tekan ENTER untuk lanjut...")
+        else:
+            print("    [!] Pilihan menu tidak valid.")
+            input("    Tekan ENTER untuk lanjut...")
+
+    print("\n[INFO] Memulai pemindaian data seluruh sheet...")
+    
+    master_error_reports = []
+    global_audit_report = {}
+
+    wb_v = openpyxl.Workbook()
+    wb_v.remove(wb_v.active)
+
+    wb_e = openpyxl.Workbook()
+    wb_e.remove(wb_e.active)
+
+    for sname in sheet_names:
+        headers, rows_data = all_sheets[sname]
+        r_dict = rules_per_sheet[sname]
+
+        mapped_unique = [headers.index(c) for c in r_dict["unique_cols"] if c in headers]
+        
+        mapped_composite_unique = []
+        for cu_list in r_dict["composite_unique_rules"]:
+            c_indices = [headers.index(c) for c in cu_list if c in headers]
+            if len(c_indices) == len(cu_list):
+                mapped_composite_unique.append((cu_list, c_indices))
+
+        mapped_required = [headers.index(c) for c in r_dict["required_cols"] if c in headers]
+        mapped_numeric = [headers.index(c) for c in r_dict["numeric_cols"] if c in headers]
+        
+        mapped_length = {}
+        for c, l_info in r_dict["length_rules"].items():
+            if c in headers:
+                mapped_length[headers.index(c)] = l_info
+
+        mapped_date = {headers.index(c): f for c, f in r_dict["date_rules"].items() if c in headers}
+        
+        mapped_regex = {}
+        for c, r_info in r_dict["regex_rules"].items():
+            if c in headers:
+                mapped_regex[headers.index(c)] = r_info
+
+        mapped_if_then = []
+        for it in r_dict["if_then_rules"]:
+            if it["cond_col"] in headers and it["target_col"] in headers:
+                mapped_if_then.append({
+                    "c_idx": headers.index(it["cond_col"]), "trigger_mode": it["trigger_mode"], "c_val": it["cond_val"],
+                    "t_idx": headers.index(it["target_col"]), "t_col_name": it["target_col"], "action_mode": it["action_mode"], "t_val": it["target_val"]
+                })
+
+        mapped_enum = []
+        for en in r_dict["enum_rules"]:
+            c_names = en.get("col_names", [en["col_name"]])
+            if all(c in headers for c in c_names):
+                mapped_enum.append({
+                    "is_multi": en.get("is_multi", False),
+                    "col_indices": [headers.index(c) for c in c_names],
+                    "col_names": c_names,
+                    "col_name": en["col_name"],
+                    "allowed_set": en["allowed_set"],
+                    "source_type": en["source_type"]
+                })
+
+        sheet_total_check = (len(mapped_unique) + len(mapped_composite_unique) + len(mapped_required) + 
+                             len(mapped_numeric) + len(mapped_length) + len(mapped_date) + 
+                             len(mapped_regex) + len(mapped_if_then) + len(mapped_enum))
+        if sheet_total_check == 0:
+            ws_v = wb_v.create_sheet(title=sname[:30])
+            ws_v.append(headers)
+            for r in rows_data: ws_v.append(r)
+            continue
+
+        sheet_audit_key = f"Sheet: {sname}"
+        global_audit_report[sheet_audit_key] = {}
+        if mapped_unique: global_audit_report[sheet_audit_key]["1. Cek Keunikan Kolom (Single)"] = {headers[c]: {} for c in mapped_unique}
+        if mapped_composite_unique: 
+            global_audit_report[sheet_audit_key]["1b. Cek Keunikan Kombinasi (Multi-Kolom)"] = {f"Kombinasi [{', '.join(cu[0])}]": {} for cu in mapped_composite_unique}
+        if mapped_required: global_audit_report[sheet_audit_key]["2. Cek Kolom Wajib Diisi"] = {headers[c]: [] for c in mapped_required}
+        if mapped_numeric: global_audit_report[sheet_audit_key]["3. Cek Tipe Angka Murni"] = {headers[c]: [] for c in mapped_numeric}
+        if mapped_length: global_audit_report[sheet_audit_key]["4. Cek Batas Panjang Karakter"] = {headers[c]: [] for c in mapped_length.keys()}
+        if mapped_date: global_audit_report[sheet_audit_key]["5. Cek Validasi Tanggal"] = {headers[c]: [] for c in mapped_date.keys()}
+        if mapped_regex: global_audit_report[sheet_audit_key]["6. Cek Pola Format (Regex)"] = {headers[c]: [] for c in mapped_regex.keys()}
+        if mapped_if_then: 
+            global_audit_report[sheet_audit_key]["7. Cek Syarat Bersyarat (IF-THEN)"] = {it["t_col_name"]: [] for it in mapped_if_then}
+        if mapped_enum:
+            global_audit_report[sheet_audit_key]["8. Cek Enum / List of Values (LOV)"] = {en["col_name"]: [] for en in mapped_enum}
+
+        valid_rows = []
+
+        unique_tracker = {c_idx: {} for c_idx in mapped_unique}
+        for idx, row in enumerate(rows_data, start=1):
+            for c_idx in mapped_unique:
+                if c_idx < len(row):
+                    val = str(row[c_idx]).strip()
+                    if val:
+                        if val not in unique_tracker[c_idx]:
+                            unique_tracker[c_idx][val] = []
+                        unique_tracker[c_idx][val].append(idx)
+
+        composite_trackers = []
+        for cu_names, cu_indices in mapped_composite_unique:
+            comp_dict = {}
+            for idx, row in enumerate(rows_data, start=1):
+                key_vals = tuple(str(row[ci]).strip() for ci in cu_indices if ci < len(row))
+                if any(key_vals):
+                    if key_vals not in comp_dict:
+                        comp_dict[key_vals] = []
+                    comp_dict[key_vals].append(idx)
+            composite_trackers.append((cu_names, cu_indices, comp_dict))
+
+        for idx, row in enumerate(rows_data, start=1):
+            row_errors = []
+
+            for c_idx in mapped_unique:
+                if c_idx < len(row):
+                    val = str(row[c_idx]).strip()
+                    if val:
+                        all_rows_with_val = unique_tracker[c_idx][val]
+                        if len(all_rows_with_val) > 1:
+                            first_row = all_rows_with_val[0]
+                            if idx != first_row:
+                                other_rows_str = ", ".join(map(str, all_rows_with_val))
+                                msg = f'bernilai "{val}" duplikat (muncul di baris: {other_rows_str})'
+                                row_errors.append(("1. Cek Keunikan Kolom (Single)", headers[c_idx], val, msg))
+
+            for cu_names, cu_indices, comp_dict in composite_trackers:
+                key_vals = tuple(str(row[ci]).strip() for ci in cu_indices if ci < len(row))
+                if any(key_vals):
+                    all_rows_with_combo = comp_dict[key_vals]
+                    if len(all_rows_with_combo) > 1:
+                        first_row = all_rows_with_combo[0]
+                        if idx != first_row:
+                            other_rows_str = ", ".join(map(str, all_rows_with_combo))
+                            combo_str = " + ".join([f"{cu_names[i]}='{key_vals[i]}'" for i in range(len(key_vals))])
+                            msg = f'kombinasi [{combo_str}] duplikat (baris: {other_rows_str})'
+                            combo_label = f"Kombinasi [{', '.join(cu_names)}]"
+                            row_errors.append(("1b. Cek Keunikan Kombinasi (Multi-Kolom)", combo_label, str(key_vals), msg))
+
+            for c_idx in mapped_required:
+                if c_idx < len(row) and not str(row[c_idx]).strip():
+                    row_errors.append(("2. Cek Kolom Wajib Diisi", headers[c_idx], "", "wajib diisi (kosong)"))
+
+            for c_idx in mapped_numeric:
+                if c_idx < len(row) and str(row[c_idx]).strip():
+                    try: float(str(row[c_idx]).strip())
+                    except ValueError: row_errors.append(("3. Cek Tipe Angka Murni", headers[c_idx], "", f'bukan angka murni ("{row[c_idx]}")'))
+
+            for c_idx, l_info in mapped_length.items():
+                if c_idx < len(row):
+                    val = str(row[c_idx]).strip()
+                    l_mode = l_info["mode"]
+                    l_val = l_info["val"]
+                    v_len = len(val)
+                    
+                    is_length_valid = True
+                    err_msg = ""
+                    
+                    if l_mode == 'exact':
+                        if v_len != l_val:
+                            is_length_valid = False
+                            err_msg = f"panjang salah (harus tepat {l_val} digit, ada {v_len})"
+                    elif l_mode == 'max':
+                        if v_len > l_val:
+                            is_length_valid = False
+                            err_msg = f"panjang melebihi batas max (maksimal {l_val} digit, ada {v_len})"
+                    elif l_mode == 'min':
+                        if v_len < l_val:
+                            is_length_valid = False
+                            err_msg = f"panjang kurang dari batas min (minimal {l_val} digit, ada {v_len})"
+                            
+                    if not is_length_valid:
+                        row_errors.append(("4. Cek Batas Panjang Karakter", headers[c_idx], "", err_msg))
+
+            for c_idx, f_type in mapped_date.items():
+                if c_idx < len(row) and str(row[c_idx]).strip():
+                    if not validate_date_value(str(row[c_idx]).strip(), f_type):
+                        row_errors.append(("5. Cek Validasi Tanggal", headers[c_idx], "", f"tanggal tidak valid ({f_type.upper()})"))
+
+            for c_idx, r_info in mapped_regex.items():
+                if c_idx < len(row) and str(row[c_idx]).strip():
+                    val = str(row[c_idx]).strip()
+                    if not re.match(r_info["pattern"], val):
+                        err_detail = f'gagal memenuhi format [{r_info["desc"]} | Pola: {r_info["pattern"]}]'
+                        row_errors.append(("6. Cek Pola Format (Regex)", headers[c_idx], "", err_detail))
+
+            for it in mapped_if_then:
+                cond_met = False
+                c_val_actual = str(row[it["c_idx"]]).strip() if it["c_idx"] < len(row) else ""
+
+                if it["trigger_mode"] == "equals" and c_val_actual == it["c_val"]: cond_met = True
+                elif it["trigger_mode"] == "not_empty" and c_val_actual != "": cond_met = True
+                elif it["trigger_mode"] == "empty" and c_val_actual == "": cond_met = True
+
+                if cond_met:
+                    t_val_actual = str(row[it["t_idx"]]).strip() if it["t_idx"] < len(row) else ""
+                    if it["action_mode"] == "wajib_terisi" and not t_val_actual:
+                        row_errors.append(("7. Cek Syarat Bersyarat (IF-THEN)", it["t_col_name"], "", 'syarat terpenuhi, tapi kolom target kosong'))
+                    elif it["action_mode"] == "harus_angka":
+                        if not t_val_actual:
+                            row_errors.append(("7. Cek Syarat Bersyarat (IF-THEN)", it["t_col_name"], "", 'syarat terpenuhi, tapi kolom target kosong (harus angka)'))
+                        else:
+                            try: float(t_val_actual)
+                            except ValueError:
+                                row_errors.append(("7. Cek Syarat Bersyarat (IF-THEN)", it["t_col_name"], "", f'syarat terpenuhi, tapi target bukan angka ("{t_val_actual}")'))
+                    elif it["action_mode"] == "harus_sama_dengan" and t_val_actual != it["t_val"]:
+                        row_errors.append(("7. Cek Syarat Bersyarat (IF-THEN)", it["t_col_name"], "", f'syarat terpenuhi, tapi nilai target salah (harus "{it["t_val"]}", ada "{t_val_actual}")'))
+
+            for en in mapped_enum:
+                if en["is_multi"]:
+                    key_vals = tuple(
+                        str(row[ci]).strip() if ci < len(row) else ""
+                        for ci in en["col_indices"]
+                    )
+                    if any(key_vals) and key_vals not in en["allowed_set"]:
+                        combo_str = " + ".join([f"{en['col_names'][i]}='{key_vals[i]}'" for i in range(len(key_vals))])
+                        display_val = " | ".join(key_vals)
+                        row_errors.append((
+                            "8. Cek Enum / List of Values (LOV)",
+                            en["col_name"],
+                            display_val,
+                            f'kombinasi [{combo_str}] tidak terdaftar di daftar referensi valid'
+                        ))
+                else:
+                    c_idx = en["col_indices"][0]
+                    if c_idx < len(row):
+                        val = str(row[c_idx]).strip()
+                        if val and val not in en["allowed_set"]:
+                            row_errors.append((
+                                "8. Cek Enum / List of Values (LOV)",
+                                en["col_name"],
+                                val,
+                                f'nilai "{val}" tidak terdaftar di daftar referensi valid'
+                            ))
+
+            if row_errors:
+                flat_alasan = " ; ".join([f"Kolom [{err[1]}] {err[3]}" for err in row_errors])
+                master_error_reports.append({"sheet": sname, "baris": idx, "data": row, "alasan": flat_alasan})
+                
+                for cat_val, col_name, val_key, msg in row_errors:
+                    if cat_val in ["1. Cek Keunikan Kolom (Single)", "1b. Cek Keunikan Kombinasi (Multi-Kolom)"]:
+                        if val_key not in global_audit_report[sheet_audit_key][cat_val][col_name]:
+                            global_audit_report[sheet_audit_key][cat_val][col_name][val_key] = msg
+                    else:
+                        if col_name in headers:
+                            col_idx_target = headers.index(col_name)
+                            cell_val = str(row[col_idx_target]) if col_idx_target < len(row) else ""
+                        else:
+                            cell_val = val_key
+                        global_audit_report[sheet_audit_key][cat_val][col_name].append({
+                            "baris": idx, 
+                            "pesan": msg, 
+                            "data": cell_val
+                        })
+            else:
+                valid_rows.append(row)
+
+        ws_v = wb_v.create_sheet(title=sname[:30])
+        ws_v.append(headers)
+        for vr in valid_rows: ws_v.append(vr)
+
+    ws_e = wb_e.create_sheet(title="LogError")
+    ws_e.append(["Sheet", "No_Baris", "Keterangan_Error"] + (headers if 'headers' in locals() else []))
+    for err in master_error_reports:
+        ws_e.append([err["sheet"], err["baris"], err["alasan"]] + err["data"])
+
+    report_lines = []
+    report_lines.append("=" * 70)
+    report_lines.append(" HASIL AUDIT VALIDASI DATA LINTAS SHEET (FULL REPORT)")
+    report_lines.append("          Copyright (c) Hendrawan CBS 2026")
+    report_lines.append("=" * 70)
+    report_lines.append(f" Total Baris Error Ditemukan : {len(master_error_reports)} baris")
+    report_lines.append("=" * 70)
+
+    for sheet_key, cat_dict in global_audit_report.items():
+        report_lines.append(f"\n📂 {sheet_key.upper()}")
+        report_lines.append("-" * 70)
+        for cat_val, col_dict in cat_dict.items():
+            report_lines.append(f"  📁 KATEGORI: [{cat_val}]")
+            for col_name, err_content in col_dict.items():
+                if isinstance(err_content, dict):
+                    if not err_content: 
+                        report_lines.append(f"    ✅ KOLOM / KOMBINASI: [{col_name}] -> AMAN (0 error)")
+                    else:
+                        report_lines.append(f"    ❌ KOLOM / KOMBINASI: [{col_name}] ({len(err_content)} duplikat)")
+                        report_lines.append("    " + "-" * 55)
+                        for val_key, msg in err_content.items(): 
+                            report_lines.append(f"      • {msg}")
+                        report_lines.append("    " + "-" * 55)
+                else:
+                    if not err_content: 
+                        report_lines.append(f"    ✅ KOLOM: [{col_name}] -> AMAN (0 error)")
+                    else:
+                        sample_pesan = err_content[0]['pesan'] if err_content else ""
+                        report_lines.append(f"    ❌ KOLOM: [{col_name}] ({len(err_content)} error)")
+                        report_lines.append(f"       Keterangan : {sample_pesan}")
+                        report_lines.append("    " + "-" * 55)
+                        for item in err_content: 
+                            report_lines.append(f"      - Baris {str(item['baris']).ljust(4)} -> Nilai Data: \"{item['data']}\"")
+                        report_lines.append("    " + "-" * 55)
+
+    full_report_text = "\n".join(report_lines)
+
+    if output_mode_choice in ["1", "3"]:
+        print(full_report_text)
+
+    if output_mode_choice == "3":
+        txt_output_name_input = input(f"\nMasukkan nama file untuk menyimpan report [Default: hasil_report_validasi_{timestamp_str}]: ").strip()
+        if not txt_output_name_input:
+            txt_output_name = f"hasil_report_validasi_{timestamp_str}.txt"
+        else:
+            txt_output_name = f"{txt_output_name_input}_{timestamp_str}.txt"
+        
+        txt_output_path = os.path.join(dir_path, txt_output_name)
+        def save_rep_txt(path):
+            with open(path, 'w', encoding='utf-8') as f_txt:
+                f_txt.write(full_report_text + "\n")
+        save_file_safely(save_rep_txt, txt_output_path)
+
+    if output_mode_choice == "2":
+        output_base_input = input(f"\nMasukkan nama file hasil output [Default: hasil_validasi_{timestamp_str}]: ").strip()
+        if not output_base_input:
+            output_base = f"hasil_validasi_{timestamp_str}"
+        else:
+            output_base = f"{output_base_input}_{timestamp_str}"
+
+        valid_filename = os.path.join(dir_path, output_base + "_lolos.xlsx")
+        error_filename = os.path.join(dir_path, output_base + "_error_log.xlsx")
+        
+        def save_v_file(path): wb_v.save(path)
+        def save_e_file(path): wb_e.save(path)
+
+        print(f"\n[INFO] Menyimpan file lolos validasi...")
+        if save_file_safely(save_v_file, valid_filename):
+            print(f'[BERHASIL] File Lolos: "{valid_filename}"')
+        
+        print(f"\n[INFO] Menyimpan file log error...")
+        if save_file_safely(save_e_file, error_filename):
+            print(f'[BERHASIL] File Log Error: "{error_filename}"')
+            
+    press_to_continue()
+# =============================================================================
+# MODUL 4: FILE CONVERTER
+# =============================================================================
+def run_converter():
+    clear_screen()
+    print("=" * 70)
+    print("            MODUL 4: UNIVERSAL FILE CONVERTER")
+    print("              Copyright (c) Hendrawan CBS 2026")
+    print("=" * 70)
+    
+    path = resolve_input_file("Masukkan file untuk dikonversi (Ketik nama, path, atau Drag & Drop): ")
+    if not path or not os.path.exists(path):
+        print(f"[!] File tidak ditemukan atau path tidak valid.")
+        press_to_continue()
+        return
+
+    sheets = load_all_sheets_data(path)
+    if not sheets:
+        press_to_continue()
+        return
+
+    first_key = list(sheets.keys())[0]
+    headers, rows_data = sheets[first_key]
+
+    print("\nPilih Format Output Tujuan:")
+    print("    [1] XLSX (Microsoft Excel Workbook)")
+    print("    [2] TXT  (Tab-separated values)")
+    print("    [3] CSV  (Standar / Minimal Quoting)")
+    print("    [4] CSV  (Full Quoting / Dibungkus Tanda Kutip Ganda)")
+    print("    [0] Kembali")
+    pil = input("Pilihan (0-4): ").strip()
+    if pil == '0': return
+
+    timestamp_str = get_unique_timestamp()
+    nama_out_input = input(f"Masukkan nama file output [Default: hasil_konversi_{timestamp_str}]: ").strip()
+    if not nama_out_input:
+        nama_out = f"hasil_konversi_{timestamp_str}"
+    else:
+        nama_out = f"{nama_out_input}_{timestamp_str}"
+
+    dir_path = os.path.dirname(os.path.abspath(path))
+
+    try:
+        if pil == '1':
+            out_file = os.path.join(dir_path, nama_out + ".xlsx")
+            def save_conv_xlsx(p):
+                wb = openpyxl.Workbook()
+                ws = wb.active
+                if headers: ws.append(headers)
+                for r in rows_data: ws.append(r)
+                wb.save(p)
+            if save_file_safely(save_conv_xlsx, out_file):
+                print(f"\n[OK] Berhasil konversi ke: {out_file}")
+        elif pil == '2':
+            out_file = os.path.join(dir_path, nama_out + ".txt")
+            def save_conv_txt(p):
+                with open(p, 'w', encoding='utf-8', newline='') as f:
+                    writer = csv.writer(f, delimiter='\t', quoting=csv.QUOTE_MINIMAL)
+                    if headers: writer.writerow(headers)
+                    writer.writerows(rows_data)
+            if save_file_safely(save_conv_txt, out_file):
+                print(f"\n[OK] Berhasil konversi ke: {out_file}")
+        elif pil == '3':
+            out_file = os.path.join(dir_path, nama_out + ".csv")
+            def save_conv_csv_min(p):
+                with open(p, 'w', encoding='utf-8', newline='') as f:
+                    writer = csv.writer(f, quoting=csv.QUOTE_MINIMAL)
+                    if headers: writer.writerow(headers)
+                    writer.writerows(rows_data)
+            if save_file_safely(save_conv_csv_min, out_file):
+                print(f"\n[OK] Berhasil konversi ke: {out_file}")
+        elif pil == '4':
+            out_file = os.path.join(dir_path, nama_out + ".csv")
+            def save_conv_csv_all(p):
+                with open(p, 'w', encoding='utf-8', newline='') as f:
+                    writer = csv.writer(f, quoting=csv.QUOTE_ALL)
+                    if headers: writer.writerow(headers)
+                    writer.writerows(rows_data)
+            if save_file_safely(save_conv_csv_all, out_file):
+                print(f"\n[OK] Berhasil konversi ke: {out_file}")
+    except Exception as e:
+        print(f"[!] Gagal menyimpan: {e}")
+    press_to_continue()
+
+# =============================================================================
+# MODUL 5: DATA PROFILER
+# =============================================================================
+def run_profiler():
+    clear_screen()
+    print("=" * 70)
+    print("            MODUL 5: ADVANCED DATA PROFILER (MEDICAL CHECK-UP)")
+    print("              Copyright (c) Hendrawan CBS 2026")
+    print("=" * 70)
+    
+    path = resolve_input_file("Masukkan file untuk di-profiling (Ketik nama, path, atau Drag & Drop): ")
+    if not path or not os.path.exists(path):
+        print(f"[!] File tidak ditemukan atau path tidak valid.")
+        press_to_continue()
+        return
+
+    sheets = load_all_sheets_data(path)
+    if not sheets:
+        press_to_continue()
+        return
+
+    for sname, (headers, rows_data) in sheets.items():
+        total_rows = len(rows_data)
+        print(f"\n📊 LAPORAN MEDICAL CHECK-UP SHEET: [{sname}]")
+        print(f"    - Total Baris Data : {total_rows:,} baris")
+        print(f"    - Total Kolom      : {len(headers)} kolom")
+        print("-" * 75)
+        print(f"    {'No'.ljust(3)} | {'Nama Kolom'.ljust(18)} | {'Terisi (%)'.ljust(10)} | {'Kosong'.ljust(7)} | {'Unik'.ljust(7)} | {'Anomali / Status'}")
+        print("-" * 75)
+
+        for col_idx, col_name in enumerate(headers):
+            filled_count = sum(1 for r in rows_data if col_idx < len(r) and r[col_idx] and str(r[col_idx]).lower() != "none")
+            empty_count = total_rows - filled_count
+            completeness = (filled_count / total_rows * 100) if total_rows > 0 else 0
+            
+            unique_vals = set(str(r[col_idx]).strip() for r in rows_data if col_idx < len(r) and r[col_idx] is not None)
+            unique_count = len(unique_vals)
+
+            has_whitespace = any(len(str(r[col_idx])) != len(str(r[col_idx]).strip()) for r in rows_data if col_idx < len(r) and r[col_idx])
+            
+            status = "🟢 Sehat"
+            if empty_count > 0 and completeness < 50:
+                status = "🔴 Banyak Kosong"
+            elif has_whitespace:
+                status = "🟡 Ada Spasi Ekstra"
+
+            col_disp = col_name[:18].ljust(18)
+            comp_disp = f"{completeness:.1f}%".ljust(10)
+            empty_disp = str(empty_count).ljust(7)
+            uniq_disp = str(unique_count).ljust(7)
+
+            print(f"    {str(col_idx+1).ljust(3)} | {col_disp} | {comp_disp} | {empty_disp} | {uniq_disp} | {status}")
+        print("-" * 75)
+    press_to_continue()
+
+# =============================================================================
+# MODUL 6: DATA SEARCHER & DETAIL FINDER
+# =============================================================================
+def run_searcher():
+    clear_screen()
+    print("=" * 70)
+    print("            MODUL 6: DATA SEARCHER & DETAIL FINDER")
+    print("              Copyright (c) Hendrawan CBS 2026")
+    print("=" * 70)
+
+    path = resolve_input_file("Masukkan file yang akan dicari (Ketik nama, path, atau Drag & Drop): ")
+    if not path or not os.path.exists(path):
+        print(f"[!] File tidak ditemukan atau path tidak valid.")
+        press_to_continue()
+        return
+
+    sheets = load_all_sheets_data(path)
+    if not sheets:
+        press_to_continue()
+        return
+
+    sheet_names = list(sheets.keys())
+    if len(sheet_names) == 1:
+        target_sheet = sheet_names[0]
+        print(f"[INFO] Menggunakan Sheet: {target_sheet}")
+    else:
+        print("\nDitemukan beberapa Sheet:")
+        for idx, s in enumerate(sheet_names, 1):
+            print(f"    [{idx}] {s}")
+        print("    [0] Kembali")
+        s_pil = input(f"Pilih nomor Sheet (0-{len(sheet_names)}): ").strip()
+        if s_pil == '0': return
+        if s_pil.isdigit() and 1 <= int(s_pil) <= len(sheet_names):
+            target_sheet = sheet_names[int(s_pil)-1]
+        else:
+            target_sheet = sheet_names[0]
+
+    headers, rows_data = sheets[target_sheet]
+
+    while True:
+        clear_screen()
+        print("=" * 70)
+        print(f"            MODUL 6: PENCARIAN DATA (SHEET: {target_sheet})")
+        print("              Copyright (c) Hendrawan CBS 2026")
+        print("=" * 70)
+        print(" Pilih Metode Pencarian:")
+        print("    [1] Cari di Semua Kolom (General Search)")
+        print("    [2] Cari Berdasarkan Kolom Spesifik (Targeted Column Search)")
+        print("    [0] Kembali ke Menu Utama")
+        print("=" * 70)
+
+        mode_pilih = input("Pilih mode pencarian (0-2): ").strip()
+        if mode_pilih == '0':
+            break
+        elif mode_pilih in ['1', '2']:
+            target_col_idx = None
+            if mode_pilih == '2':
+                show_columns_reference(headers, target_sheet)
+                col_pil = input("Masukkan Nomor atau Nama Kolom target pencarian (atau 'b' batal): ").strip()
+                if col_pil.upper() == 'B': continue
+                if col_pil.isdigit():
+                    idx = int(col_pil) - 1
+                    if 0 <= idx < len(headers): target_col_idx = idx
+                else:
+                    matched = [i for i, h in enumerate(headers) if col_pil.lower() in h.lower()]
+                    if matched: target_col_idx = matched[0]
+                
+                if target_col_idx is None:
+                    print("    [!] Kolom tidak ditemukan.")
+                    input("    Tekan ENTER untuk mencoba lagi...")
+                    continue
+
+            while True:
+                print("\n" + "-" * 70)
+                keyword = input("🔍 Masukkan kata kunci (Ketik 'back' untuk ganti mode): ").strip()
+                if not keyword or keyword.lower() == 'back':
+                    break
+
+                found_results = []
+                for row_idx, row in enumerate(rows_data, start=1):
+                    if target_col_idx is not None:
+                        if target_col_idx < len(row) and keyword.lower() in str(row[target_col_idx]).lower():
+                            found_results.append((row_idx, row))
+                    else:
+                        match = any(keyword.lower() in str(cell).lower() for cell in row)
+                        if match:
+                            found_results.append((row_idx, row))
+
+                print(f"\n--- HASIL PENCARIAN KATA KUNCI: '{keyword}' ---")
+                if not found_results:
+                    print("    [!] Tidak ada data yang cocok ditemukan.")
+                else:
+                    print(f"    [✓] Ditemukan {len(found_results)} baris data yang cocok:\n")
+                    for r_idx, row in found_results:
+                        print(f"    📌 Baris ke-{r_idx}:")
+                        for c_idx, val in enumerate(row):
+                            col_name = headers[c_idx] if c_idx < len(headers) else f"Kolom_{c_idx+1}"
+                            if val.strip():
+                                print(f"        - {col_name.ljust(22)} : {val}")
+                        print("    " + "-" * 50)
+        else:
+            print("    [!] Pilihan tidak valid.")
+            input("    Tekan ENTER untuk lanjut...")
+
+# =============================================================================
+# MODUL 7: WHITESPACE SANITIZER
+# =============================================================================
+def run_sanitizer():
+    clear_screen()
+    print("=" * 70)
+    print("            MODUL 7: WHITESPACE SANITIZER & SPASI CLEANER 🧹")
+    print("              Copyright (c) Hendrawan CBS 2026")
+    print("=" * 70)
+
+    path = resolve_input_file("Masukkan file yang akan dibersihkan spasi sampahnya (atau 'b' batal): ")
+    if not path or path.upper() == 'B' or not os.path.exists(path):
+        print(f"[!] File tidak ditemukan atau dibatalkan.")
+        press_to_continue()
+        return
+
+    sheets = load_all_sheets_raw(path)
+    if not sheets:
+        press_to_continue()
+        return
+
+    dir_path = os.path.dirname(os.path.abspath(path))
+    timestamp_str = get_unique_timestamp()
+
+    for sname, (headers, rows_data) in sheets.items():
+        total_rows = len(rows_data)
+        print(f"\n📊 ANALISIS SPASI TERSEMBUNYI PADA SHEET: [{sname}]")
+        print(f"    - Total Baris Data : {total_rows:,} baris")
+        print("-" * 65)
+        
+        dirty_columns_info = []
+        for col_idx, col_name in enumerate(headers):
+            dirty_count = sum(1 for r in rows_data if col_idx < len(r) and r[col_idx] and len(str(r[col_idx])) != len(str(r[col_idx]).strip()))
+            if dirty_count > 0:
+                dirty_columns_info.append((col_idx, col_name, dirty_count))
+                print(f"    [!] Kolom [{col_name}] -> Ditemukan {dirty_count:,} baris memiliki spasi di kiri/kanan!")
+            else:
+                print(f"    [✓] Kolom [{col_name}] -> Bersih (0 spasi sampah)")
+        print("-" * 65)
+
+        if not dirty_columns_info:
+            print("\n[INFO] Selamat! Seluruh data di sheet ini sudah bersih dari spasi sampah.")
+            press_to_continue()
+            continue
+
+        print("\nPilih Opsi Pembersihan Spasi:")
+        print("    [1] Bersihkan Semua Kolom secara Otomatis (Global Strip)")
+        print("    [2] Pilih Kolom Tertentu saja untuk dibersihkan")
+        print("    [0] Kembali / Lewati sheet ini")
+        opt = input("Pilih opsi (0-2): ").strip()
+        if opt == '0': continue
+
+        target_col_indices = []
+        if opt == '1':
+            target_col_indices = [c[0] for c in dirty_columns_info]
+        elif opt == '2':
+            show_columns_reference(headers, sname)
+            cols_input = input("Masukkan nomor/nama kolom yang ingin dibersihkan (pisahkan koma): ").strip()
+            parts = [p.strip() for p in cols_input.split(',')]
+            for p in parts:
+                if p.isdigit():
+                    idx = int(p) - 1
+                    if 0 <= idx < len(headers): target_col_indices.append(idx)
+                else:
+                    matched = [i for i, h in enumerate(headers) if p.lower() in h.lower()]
+                    if matched: target_col_indices.append(matched[0])
+
+        if not target_col_indices:
+            print("[!] Tidak ada kolom yang dipilih untuk dibersihkan.")
+            press_to_continue()
+            continue
+
+        print("\nPilih Format Output File Hasil Pembersihan:")
+        print("    [1] XLSX (Microsoft Excel Workbook)")
+        print("    [2] TXT  (Tab-separated values)")
+        print("    [3] CSV  (Standar / Minimal Quoting)")
+        print("    [4] CSV  (Full Quoting / Dibungkus Tanda Kutip Ganda)")
+        out_fmt = input("Pilihan format (1/2/3/4) [Default: 1]: ").strip() or '1'
+
+        nama_out_input = input(f"Masukkan nama file output bersih [Default: data_bersih_{timestamp_str}]: ").strip()
+        if not nama_out_input:
+            nama_out = f"data_bersih_{timestamp_str}"
+        else:
+            nama_out = f"{nama_out_input}_{timestamp_str}"
+
+        print("\n[INFO] Memproses pembersihan spasi (lstrip/rstrip)...")
+        cleaned_rows_data = []
+        for r in rows_data:
+            new_row = list(r)
+            for c_idx in target_col_indices:
+                if c_idx < len(new_row) and new_row[c_idx]:
+                    new_row[c_idx] = str(new_row[c_idx]).strip()
+            cleaned_rows_data.append(new_row)
+
+        try:
+            if out_fmt == '1':
+                out_file = os.path.join(dir_path, nama_out + ".xlsx")
+                def save_san_xlsx(p):
+                    wb = openpyxl.Workbook()
+                    ws = wb.active
+                    ws.title = sname[:30]
+                    if headers: ws.append(headers)
+                    for r in cleaned_rows_data: ws.append(r)
+                    wb.save(p)
+                if save_file_safely(save_san_xlsx, out_file):
+                    print(f'\n[BERHASIL] File bersih berhasil disimpan di: "{out_file}"')
+            elif out_fmt == '2':
+                out_file = os.path.join(dir_path, nama_out + ".txt")
+                def save_san_txt(p):
+                    with open(p, 'w', encoding='utf-8', newline='') as f:
+                        writer = csv.writer(f, delimiter='\t', quoting=csv.QUOTE_MINIMAL)
+                        if headers: writer.writerow(headers)
+                        writer.writerows(cleaned_rows_data)
+                if save_file_safely(save_san_txt, out_file):
+                    print(f'\n[BERHASIL] File bersih berhasil disimpan di: "{out_file}"')
+            elif out_fmt == '3':
+                out_file = os.path.join(dir_path, nama_out + ".csv")
+                def save_san_csv_min(p):
+                    with open(p, 'w', encoding='utf-8', newline='') as f:
+                        writer = csv.writer(f, quoting=csv.QUOTE_MINIMAL)
+                        if headers: writer.writerow(headers)
+                        writer.writerows(cleaned_rows_data)
+                if save_file_safely(save_san_csv_min, out_file):
+                    print(f'\n[BERHASIL] File bersih berhasil disimpan di: "{out_file}"')
+            elif out_fmt == '4':
+                out_file = os.path.join(dir_path, nama_out + ".csv")
+                def save_san_csv_all(p):
+                    with open(p, 'w', encoding='utf-8', newline='') as f:
+                        writer = csv.writer(f, quoting=csv.QUOTE_ALL)
+                        if headers: writer.writerow(headers)
+                        writer.writerows(cleaned_rows_data)
+                if save_file_safely(save_san_csv_all, out_file):
+                    print(f'\n[BERHASIL] File bersih berhasil disimpan di: "{out_file}"')
+        except Exception as e:
+            print(f"[FATAL ERROR] Gagal menyimpan file bersih: {e}")
+
+    press_to_continue()
+
+# =============================================================================
+# MODUL 8 & 9 CONFIG MASTER HELPER
+# =============================================================================
+CONFIG_MASTER_FILENAME = "config_master.xlsx"
+
+def load_master_config(config_path=CONFIG_MASTER_FILENAME):
+    config_path = clean_path(config_path)
+    if not os.path.exists(config_path):
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Master_Group"
+        ws.append(["Group_ID", "Nama_Group", "Keterangan_Dokumen", "Urutan", "Nama_Kolom_Baru", "Length"])
+        ws.append(["LOG_EQ_01", "Log Transaksi Finastra Equation", "Format log harian core banking", 1, "NO_REK", 10])
+        ws.append(["LOG_EQ_01", "Log Transaksi Finastra Equation", "Format log harian core banking", 2, "KODE_TX", 3])
+        ws.append(["LOG_EQ_01", "Log Transaksi Finastra Equation", "Format log harian core banking", 3, "NOMINAL", 15])
+        wb.save(config_path)
+    
+    groups_data = {}
+    try:
+        wb = openpyxl.load_workbook(config_path, data_only=True)
+        ws = wb.active
+        for row in ws.iter_rows(min_row=2, values_only=True):
+            if not row or not row[0]: continue
+            g_id = str(row[0]).strip()
+            g_name = str(row[1]).strip() if row[1] else ""
+            g_desc = str(row[2]).strip() if row[2] else ""
+            try: seq = int(row[3]) if row[3] is not None else 1
+            except ValueError: seq = 1
+            col_name = str(row[4]).strip() if row[4] else ""
+            try: length_val = int(row[5]) if row[5] is not None else 0
+            except ValueError: length_val = 0
+
+            if g_id not in groups_data:
+                groups_data[g_id] = {
+                    "nama_group": g_name,
+                    "keterangan": g_desc,
+                    "kolom_rules": []
+                }
+            if col_name and length_val > 0:
+                groups_data[g_id]["kolom_rules"].append({
+                    "urutan": seq,
+                    "kolom": col_name,
+                    "length": length_val
+                })
+        wb.close()
+    except Exception as e:
+        print(f"[!] Gagal membaca master config: {e}")
+    
+    return groups_data
+
+def save_master_config_to_excel(groups_data, config_path=CONFIG_MASTER_FILENAME):
+    try:
+        def save_conf(p):
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws.title = "Master_Group"
+            ws.append(["Group_ID", "Nama_Group", "Keterangan_Dokumen", "Urutan", "Nama_Kolom_Baru", "Length"])
+            
+            for g_id, g_info in groups_data.items():
+                g_name = g_info["nama_group"]
+                g_desc = g_info["keterangan"]
+                for idx, col_rule in enumerate(g_info["kolom_rules"], 1):
+                    ws.append([
+                        g_id, g_name, g_desc, 
+                        col_rule.get("urutan", idx), 
+                        col_rule["kolom"], 
+                        col_rule["length"]
+                    ])
+            wb.save(p)
+        return save_file_safely(save_conf, config_path)
+    except Exception as e:
+        print(f"[!] Gagal menyimpan master config: {e}")
+        return False
+
+# =============================================================================
+# MODUL 8: ADVANCED FIXED-WIDTH TEXT SPLITTER (MID-FUNCTION)
+# =============================================================================
+def run_advanced_splitter():
+    while True:
+        clear_screen()
+        print("=" * 70)
+        print("     MODUL 8: ADVANCED FIXED-WIDTH TEXT SPLITTER (MID-FUNCTION)")
+        print("              Copyright (c) Hendrawan CBS 2026")
+        print("=" * 70)
+        
+        groups_data = load_master_config()
+        print(f" [INFO] Master Config terdeteksi: \"{CONFIG_MASTER_FILENAME}\"")
+        print(f"        Total Group Template tersedia: {len(groups_data)}")
+        print("-" * 70)
+        print(" MENU UTAMA SPLITTER:")
+        print("    [1] 🚀 Jalankan Pemotongan Teks (Pilih Group)")
+        print("    [2] 🔍 Cari & Filter Group Template (ID / Nama / Deskripsi)")
+        print("    [3] 📋 Lihat Semua Daftar Group Template")
+        print("    [4] ➕ Tambah Group Template Baru (Interaktif)")
+        print("    [5] ✏️  Edit Group Template (Via CLI)")
+        print("    [6] 🗑️  Hapus Group Template")
+        print("    [7] 📂 Buka / Edit File Excel Config (via Desktop Excel)")
+        print("    [0] 🔙 Kembali ke Menu Utama Workstation")
+        print("=" * 70)
+
+        pil = input(" Pilih menu (0-7): ").strip()
+
+        if pil == '0':
+            break
+        elif pil == '1':
+            if not groups_data:
+                print("\n[!] Belum ada Group Template. Silakan buat terlebih dahulu di Menu [4].")
+                press_to_continue()
+                continue
+
+            clear_screen()
+            print("=" * 70)
+            print("         PILIH GROUP TEMPLATE ATURAN PEMOTONGAN")
+            print("=" * 70)
+            g_keys = list(groups_data.keys())
+            for idx, g_id in enumerate(g_keys, 1):
+                g_info = groups_data[g_id]
+                total_len = sum(c['length'] for c in g_info['kolom_rules'])
+                print(f"    [{idx}] ID: {g_id.ljust(15)} | Nama: {g_info['nama_group']} ({len(g_info['kolom_rules'])} Kolom | Total: {total_len} char)")
+            print("    [0] Batal / Kembali")
+            print("-" * 70)
+
+            g_pil = input("Pilih nomor Group atau ketik langsung Nama Group ID: ").strip()
+            if not g_pil or g_pil == '0': continue
+
+            selected_gid = None
+            if g_pil.isdigit():
+                g_idx = int(g_pil) - 1
+                if 0 <= g_idx < len(g_keys):
+                    selected_gid = g_keys[g_idx]
+            else:
+                matched_keys = [k for k in g_keys if k.lower() == g_pil.lower()]
+                if matched_keys:
+                    selected_gid = matched_keys[0]
+                else:
+                    partial_matches = [k for k in g_keys if g_pil.lower() in k.lower()]
+                    if len(partial_matches) == 1:
+                        selected_gid = partial_matches[0]
+
+            if not selected_gid or selected_gid not in groups_data:
+                print(f"[!] Group ID atau nomor pilihan '{g_pil}' tidak valid / tidak ditemukan.")
+                press_to_continue()
+                continue
+
+            selected_group = groups_data[selected_gid]
+            print(f"\n[OK] Anda memilih Group: [{selected_gid}] - {selected_group['nama_group']}")
+            
+            input_filename = resolve_input_file("Masukkan file sumber data teks panjang (TXT / CSV / Excel): ")
+            if not input_filename or not os.path.exists(input_filename):
+                print("[!] File sumber tidak ditemukan.")
+                press_to_continue()
+                continue
+
+            dir_path = os.path.dirname(os.path.abspath(input_filename))
+            timestamp_str = get_unique_timestamp()
+
+            all_sheets = load_all_sheets_data(input_filename)
+            if not all_sheets:
+                print("[!] File sumber kosong atau gagal dibaca.")
+                press_to_continue()
+                continue
+
+            target_sheet_name = list(all_sheets.keys())[0]
+            if len(all_sheets) > 1:
+                print("\nDitemukan beberapa Sheet di file sumber:")
+                s_keys = list(all_sheets.keys())
+                for s_i, s_n in enumerate(s_keys, 1):
+                    print(f"    [{s_i}] {s_n}")
+                s_p = input(f"Pilih nomor Sheet (1-{len(s_keys)}) [Default: 1]: ").strip()
+                if s_p.isdigit() and 1 <= int(s_p) <= len(s_keys):
+                    target_sheet_name = s_keys[int(s_p)-1]
+
+            headers, rows_data = all_sheets[target_sheet_name]
+            show_columns_reference(headers, target_sheet_name)
+
+            col_input = input("Pilih Nomor atau Nama Kolom sumber teks panjang yang akan dipotong: ").strip()
+            src_col_idx = None
+            if col_input.isdigit():
+                ci = int(col_input) - 1
+                if 0 <= ci < len(headers): src_col_idx = ci
+            else:
+                matched = [i for i, h in enumerate(headers) if col_input.lower() in h.lower()]
+                if matched: src_col_idx = matched[0]
+
+            if src_col_idx is None:
+                print("[!] Kolom sumber tidak valid.")
+                press_to_continue()
+                continue
+
+            print("\n" + "-" * 70)
+            include_original_cols = input(" [?] Sertakan semua kolom asli di file output? (y/n) [Default: n]: ").strip().lower() == 'y'
+            include_header_row    = (input(" [?] Masukkan baris header (nama kolom)?       (y/n) [Default: y]: ").strip().lower() or 'y') == 'y'
+            print("-" * 70)
+
+            print("\nPilih Format Output Tujuan:")
+            print("    [1] XLSX (Microsoft Excel Workbook)")
+            print("    [2] TXT  (Tab-separated values)")
+            print("    [3] CSV  (Standar / Minimal Quoting)")
+            print("    [4] CSV  (Full Quoting / Dibungkus Tanda Kutip Ganda)")
+            out_fmt = input("Pilihan format (1-4) [Default: 1]: ").strip() or '1'
+
+            print("\n[INFO] Memproses pemecahan string per kolom (MID Function)...")
+            split_headers = [rule['kolom'] for rule in selected_group['kolom_rules']]
+            
+            if include_original_cols:
+                new_headers = headers + split_headers
+            else:
+                new_headers = split_headers
+
+            processed_rows = []
+
+            for row in rows_data:
+                raw_text = str(row[src_col_idx]) if src_col_idx < len(row) else ""
+                
+                fragment_cols = []
+                current_pos = 0
+                for rule in selected_group['kolom_rules']:
+                    length = rule['length']
+                    fragment = raw_text[current_pos:current_pos + length]
+                    fragment_cols.append(fragment)
+                    current_pos += length
+                
+                if include_original_cols:
+                    new_row = list(row) + fragment_cols
+                else:
+                    new_row = fragment_cols
+
+                processed_rows.append(new_row)
+
+            base_file_name = os.path.splitext(os.path.basename(input_filename))[0]
+            default_output_name = f"{base_file_name}_{selected_gid}_split_{timestamp_str}"
+            
+            custom_output_input = input(f"Masukkan nama file output [Default: {default_output_name}]: ").strip()
+            if not custom_output_input:
+                output_base = default_output_name
+            else:
+                if not custom_output_input.endswith(f"_{timestamp_str}"):
+                    output_base = f"{custom_output_input}_{timestamp_str}"
+                else:
+                    output_base = custom_output_input
+
+            if out_fmt == '2': output_file_name = output_base + ".txt"
+            elif out_fmt in ['3', '4']: output_file_name = output_base + ".csv"
+            else: output_file_name = output_base + ".xlsx"
+
+            output_name = os.path.join(dir_path, output_file_name)
+
+            try:
+                if out_fmt == '1':
+                    def save_adv_xlsx(p):
+                        wb_out = openpyxl.Workbook()
+                        ws_out = wb_out.active
+                        ws_out.title = selected_gid[:30]
+                        if include_header_row:
+                            ws_out.append(new_headers)
+                        for r in processed_rows: ws_out.append(r)
+                        wb_out.save(p)
+                    if save_file_safely(save_adv_xlsx, output_name):
+                        print(f'\n[BERHASIL] File hasil pemecahan berhasil disimpan ke: "{output_name}"')
+                elif out_fmt == '2':
+                    def save_adv_txt(p):
+                        with open(p, 'w', encoding='utf-8', newline='') as f:
+                            writer = csv.writer(f, delimiter='\t', quoting=csv.QUOTE_MINIMAL)
+                            if include_header_row:
+                                writer.writerow(new_headers)
+                            writer.writerows(processed_rows)
+                    if save_file_safely(save_adv_txt, output_name):
+                        print(f'\n[BERHASIL] File hasil pemecahan berhasil disimpan ke: "{output_name}"')
+                elif out_fmt == '3':
+                    def save_adv_csv_min(p):
+                        with open(p, 'w', encoding='utf-8', newline='') as f:
+                            writer = csv.writer(f, quoting=csv.QUOTE_MINIMAL)
+                            if include_header_row:
+                                writer.writerow(new_headers)
+                            writer.writerows(processed_rows)
+                    if save_file_safely(save_adv_csv_min, output_name):
+                        print(f'\n[BERHASIL] File hasil pemecahan berhasil disimpan ke: "{output_name}"')
+                elif out_fmt == '4':
+                    def save_adv_csv_all(p):
+                        with open(p, 'w', encoding='utf-8', newline='') as f:
+                            writer = csv.writer(f, quoting=csv.QUOTE_ALL)
+                            if include_header_row:
+                                writer.writerow(new_headers)
+                            writer.writerows(processed_rows)
+                    if save_file_safely(save_adv_csv_all, output_name):
+                        print(f'\n[BERHASIL] File hasil pemecahan berhasil disimpan ke: "{output_name}"')
+            except Exception as e:
+                print(f"[FATAL ERROR] Gagal menyimpan file hasil split: {e}")
+
+            press_to_continue()
+
+        elif pil == '2':
+            clear_screen()
+            print("=" * 70)
+            print("         CARI & FILTER GROUP TEMPLATE")
+            print("=" * 70)
+            if not groups_data:
+                print(" [!] Belum ada Group Template yang tersimpan.")
+                press_to_continue()
+                continue
+
+            keyword = input("🔍 Masukkan kata kunci pencarian (ID / Nama / Deskripsi): ").strip().lower()
+            if not keyword:
+                print("[!] Kata kunci tidak boleh kosong.")
+                press_to_continue()
+                continue
+
+            found_matches = []
+            for g_id, g_info in groups_data.items():
+                match_id = keyword in g_id.lower()
+                match_name = keyword in g_info['nama_group'].lower()
+                match_desc = keyword in g_info['keterangan'].lower()
+                
+                if match_id or match_name or match_desc:
+                    found_matches.append((g_id, g_info))
+
+            print(f"\n--- HASIL PENCARIAN KATA KUNCI: '{keyword}' ---")
+            if not found_matches:
+                print("    [!] Tidak ada Group Template yang cocok ditemukan.")
+            else:
+                print(f"    [✓] Ditemukan {len(found_matches)} Group yang sesuai:\n")
+                for g_id, g_info in found_matches:
+                    total_len = sum(c['length'] for c in g_info['kolom_rules'])
+                    print(f" 📂 Group ID : [{g_id}]")
+                    print(f"    Nama     : {g_info['nama_group']}")
+                    print(f"    Ket      : {g_info['keterangan']}")
+                    print(f"    Aturan   : {len(g_info['kolom_rules'])} Kolom (Total: {total_len} char)")
+                    print("    Detail Kolom:")
+                    for r in g_info['kolom_rules']:
+                        print(f"      - [{r['urutan']}] Kolom: {r['kolom'].ljust(18)} | Length: {r['length']}")
+                    print("-" * 65)
+            press_to_continue()
+
+        elif pil == '3':
+            clear_screen()
+            print("=" * 70)
+            print("         DAFTAR LENGKAP GROUP TEMPLATE & ATURAN KOLOM")
+            print("=" * 70)
+            if not groups_data:
+                print(" [!] Belum ada Group Template yang tersimpan.")
+            else:
+                for g_id, g_info in groups_data.items():
+                    print(f" 📂 Group ID : [{g_id}]")
+                    print(f"    Nama     : {g_info['nama_group']}")
+                    print(f"    Ket      : {g_info['keterangan']}")
+                    print(    "    Aturan Kolom Potong:")
+                    for r in g_info['kolom_rules']:
+                        print(f"      - [{r['urutan']}] Kolom: {r['kolom'].ljust(18)} | Panjang (Length): {r['length']} char")
+                    print("-" * 65)
+            press_to_continue()
+
+        elif pil == '4':
+            clear_screen()
+            print("=" * 70)
+            print("         TAMBAH GROUP TEMPLATE BARU (DENGAN VALIDASI)")
+            print("=" * 70)
+            
+            while True:
+                g_id = input("Masukkan ID Group Unik (contoh: LOG_ATM_02): ").strip().upper()
+                if not g_id:
+                    print("[!] ID Group tidak boleh kosong.")
+                    continue
+                if g_id in groups_data:
+                    print(f"[!] PERINGATAN: Group ID [{g_id}] sudah ada di dalam sistem! Gunakan ID lain.")
+                    continue
+                break
+
+            g_name = input("Masukkan Nama Group / Dokumen: ").strip()
+            if not g_name: g_name = g_id
+            g_desc = input("Masukkan Keterangan / Deskripsi singkat: ").strip()
+
+            print("\n--- Masukkan Aturan Kolom Pemotongan (Ketik 'done' jika selesai) ---")
+            kolom_rules = []
+            seq = 1
+            while True:
+                print(f"\nKolom ke-{seq}:")
+                col_name = input("  -> Nama Kolom Baru (atau ketik 'done'): ").strip()
+                if col_name.lower() == 'done':
+                    if not kolom_rules:
+                        print("[!] Minimal harus ada 1 aturan kolom pemotongan!")
+                        continue
+                    break
+                if not col_name: continue
+
+                len_str = input("  -> Panjang Karakter (Length, contoh: 10): ").strip()
+                if not len_str.isdigit() or int(len_str) <= 0:
+                    print("[!] Panjang karakter harus berupa angka bulat positif!")
+                    continue
+                
+                kolom_rules.append({
+                    "urutan": seq,
+                    "kolom": col_name,
+                    "length": int(len_str)
+                })
+                seq += 1
+
+            groups_data[g_id] = {
+                "nama_group": g_name,
+                "keterangan": g_desc,
+                "kolom_rules": kolom_rules
+            }
+
+            if save_master_config_to_excel(groups_data):
+                print(f'\n[BERHASIL] Group Template [{g_id}] berhasil ditambahkan dan disimpan ke master config!')
+            else:
+                print('\n[!] Gagal menyimpan ke file master config.')
+            press_to_continue()
+
+        elif pil == '5':
+            clear_screen()
+            print("=" * 70)
+            print("         EDIT GROUP TEMPLATE VIA CLI")
+            print("=" * 70)
+            if not groups_data:
+                print(" [!] Belum ada Group Template untuk diedit.")
+                press_to_continue()
+                continue
+
+            g_keys = list(groups_data.keys())
+            for idx, g_id in enumerate(g_keys, 1):
+                print(f"    [{idx}] ID: {g_id.ljust(15)} | Nama: {groups_data[g_id]['nama_group']} ({len(groups_data[g_id]['kolom_rules'])} Kolom)")
+            print("    [0] Batal")
+            print("-" * 70)
+
+            e_pil = input("Pilih nomor Group yang ingin diedit: ").strip()
+            if not e_pil.isdigit() or int(e_pil) == 0: continue
+            e_idx = int(e_pil) - 1
+            if not (0 <= e_idx < len(g_keys)): continue
+
+            target_id = g_keys[e_idx]
+            current_data = groups_data[target_id]
+
+            print(f"\n[INFO] Mengedit Group: [{target_id}]")
+            new_name = input(f"Nama Group baru [{current_data['nama_group']}]: ").strip() or current_data['nama_group']
+            new_desc = input(f"Keterangan baru [{current_data['keterangan']}]: ").strip() or current_data['keterangan']
+
+            sub_opt = input("Timpa total aturan kolom? (1=Pertahankan, 2=Buat Ulang) [Default: 1]: ").strip() or '1'
+            new_kolom_rules = current_data['kolom_rules']
+            if sub_opt == '2':
+                new_kolom_rules = []
+                seq = 1
+                while True:
+                    col_name = input(f"Kolom ke-{seq} (ketik 'done' selesai): ").strip()
+                    if col_name.lower() == 'done': break
+                    len_str = input("  -> Length: ").strip()
+                    if len_str.isdigit() and int(len_str) > 0:
+                        new_kolom_rules.append({"urutan": seq, "kolom": col_name, "length": int(len_str)})
+                        seq += 1
+
+            groups_data[target_id] = {"nama_group": new_name, "keterangan": new_desc, "kolom_rules": new_kolom_rules}
+            if save_master_config_to_excel(groups_data):
+                print(f'\n[BERHASIL] Group Template [{target_id}] berhasil diperbarui!')
+            press_to_continue()
+
+        elif pil == '6':
+            clear_screen()
+            print("=" * 70)
+            print("         HAPUS GROUP TEMPLATE")
+            print("=" * 70)
+            if not groups_data:
+                print(" [!] Belum ada Group Template untuk dihapus.")
+                press_to_continue()
+                continue
+
+            g_keys = list(groups_data.keys())
+            for idx, g_id in enumerate(g_keys, 1):
+                print(f"    [{idx}] ID: {g_id} | Nama: {groups_data[g_id]['nama_group']}")
+            d_pil = input("Pilih nomor Group yang ingin dihapus (0 Batal): ").strip()
+            if d_pil.isdigit() and int(d_pil) > 0:
+                d_idx = int(d_pil) - 1
+                if 0 <= d_idx < len(g_keys):
+                    target_id = g_keys[d_idx]
+                    if input(f"[?] Yakin hapus [{target_id}]? (y/n): ").strip().lower() == 'y':
+                        del groups_data[target_id]
+                        save_master_config_to_excel(groups_data)
+                        print(f"[BERHASIL] Group [{target_id}] dihapus.")
+            press_to_continue()
+
+        elif pil == '7':
+            clear_screen()
+            print("=" * 70)
+            print("         BUKA MASTER CONFIG VIA EXCEL DESKTOP")
+            print("=" * 70)
+            print(f" Lokasi file: {os.path.abspath(CONFIG_MASTER_FILENAME)}")
+            try:
+                if os.name == 'nt': os.startfile(CONFIG_MASTER_FILENAME)
+                elif os.name == 'posix': os.system(f'open "{CONFIG_MASTER_FILENAME}"' if sys.platform == 'darwin' else f'xdg-open "{CONFIG_MASTER_FILENAME}"')
+                print("[OK] Perintah buka file dikirim ke sistem operasi.")
+            except Exception:
+                print("[INFO] Silakan buka file secara manual.")
+            press_to_continue()
+
+# =============================================================================
+# MODUL 9: ADVANCED FIXED-WIDTH TEXT BUILDER (CONCAT & PADDING)
+# =============================================================================
+def run_advanced_builder():
+    while True:
+        clear_screen()
+        print("=" * 70)
+        print("     MODUL 9: ADVANCED FIXED-WIDTH TEXT BUILDER (CONCAT & PADDING)")
+        print("              Copyright (c) Hendrawan CBS 2026")
+        print("=" * 70)
+        
+        groups_data = load_master_config()
+        print(f" [INFO] Master Config terdeteksi: \"{CONFIG_MASTER_FILENAME}\"")
+        print(f"        Total Group Template tersedia: {len(groups_data)}")
+        print("-" * 70)
+        print(" MENU BUILDER (CONCAT):")
+        print("    [1] 🚀 Jalankan Penggabungan Teks (Builder Fixed-Width via Group)")
+        print("    [2] 🔍 Cari & Filter Group Template (ID / Nama / Deskripsi)")
+        print("    [3] 📋 Lihat Semua Daftar Group Template")
+        print("    [0] 🔙 Kembali ke Menu Utama Workstation")
+        print("=" * 70)
+
+        pil = input(" Pilih menu (0-3): ").strip()
+
+        if pil == '0':
+            break
+        elif pil == '1':
+            if not groups_data:
+                print("\n[!] Belum ada Group Template. Silakan buat di Modul 8 terlebih dahulu.")
+                press_to_continue()
+                continue
+
+            clear_screen()
+            print("=" * 70)
+            print("         PILIH GROUP TEMPLATE ATURAN PENGGABUNGAN (CONCAT)")
+            print("=" * 70)
+            g_keys = list(groups_data.keys())
+            for idx, g_id in enumerate(g_keys, 1):
+                g_info = groups_data[g_id]
+                total_len = sum(c['length'] for c in g_info['kolom_rules'])
+                print(f"    [{idx}] ID: {g_id.ljust(15)} | Nama: {g_info['nama_group']} ({len(g_info['kolom_rules'])} Kolom | Total: {total_len} char)")
+            print("    [0] Batal / Kembali")
+            print("-" * 70)
+
+            g_pil = input("Pilih nomor Group atau ketik langsung Nama Group ID: ").strip()
+            if not g_pil or g_pil == '0': continue
+
+            selected_gid = None
+            if g_pil.isdigit():
+                g_idx = int(g_pil) - 1
+                if 0 <= g_idx < len(g_keys): selected_gid = g_keys[g_idx]
+            else:
+                matched_keys = [k for k in g_keys if k.lower() == g_pil.lower()]
+                if matched_keys: selected_gid = matched_keys[0]
+                else:
+                    partial_matches = [k for k in g_keys if g_pil.lower() in k.lower()]
+                    if len(partial_matches) == 1: selected_gid = partial_matches[0]
+
+            if not selected_gid or selected_gid not in groups_data:
+                print(f"[!] Group ID atau nomor pilihan '{g_pil}' tidak valid.")
+                press_to_continue()
+                continue
+
+            selected_group = groups_data[selected_gid]
+            print(f"\n[OK] Anda memilih Group: [{selected_gid}] - {selected_group['nama_group']}")
+            
+            input_filename = resolve_input_file("Masukkan file sumber data mentah (TXT / CSV / Excel): ")
+            if not input_filename or not os.path.exists(input_filename):
+                print("[!] File sumber tidak ditemukan.")
+                press_to_continue()
+                continue
+
+            dir_path = os.path.dirname(os.path.abspath(input_filename))
+            timestamp_str = get_unique_timestamp()
+
+            all_sheets = load_all_sheets_data(input_filename)
+            if not all_sheets:
+                print("[!] File sumber kosong atau gagal dibaca.")
+                press_to_continue()
+                continue
+
+            target_sheet_name = list(all_sheets.keys())[0]
+            if len(all_sheets) > 1:
+                print("\nDitemukan beberapa Sheet di file sumber:")
+                s_keys = list(all_sheets.keys())
+                for s_i, s_n in enumerate(s_keys, 1): print(f"    [{s_i}] {s_n}")
+                s_p = input(f"Pilih nomor Sheet (1-{len(s_keys)}) [Default: 1]: ").strip()
+                if s_p.isdigit() and 1 <= int(s_p) <= len(s_keys):
+                    target_sheet_name = s_keys[int(s_p)-1]
+
+            headers, rows_data = all_sheets[target_sheet_name]
+            show_columns_reference(headers, target_sheet_name)
+
+            rules = selected_group['kolom_rules']
+            print(f"\n[INFO] Aturan Config [{selected_gid}] membutuhkan {len(rules)} kolom:")
+            for r in rules:
+                print(f"       - [{r['urutan']}] {r['kolom']} (Panjang wajib: {r['length']} char)")
+            print("-" * 70)
+
+            print("Pilih Metode Pemetaan Kolom Sumber:")
+            print("    [1] Pilih Kolom secara Manual (Satu per satu sesuai urutan config)")
+            print("    [2] Pilih Sekaligus via Input Koma (Contoh: 2, 3, 4)")
+            print("    [3] Anulir / Skip Kolom tertentu (Gunakan sisa kolom otomatis)")
+            print("    [4] Sesuai Urutan File Asli / Otomatis (Gunakan urutan dari awal file)")
+            map_mode = input("Pilih metode pemetaan (1-4) [Default: 4]: ").strip() or '4'
+
+            mapped_col_indices = []
+
+            if map_mode == '1':
+                for r in rules:
+                    while True:
+                        c_in = input(f"  -> Pilih nomor/nama kolom file sumber untuk [{r['kolom']}]: ").strip()
+                        c_idx = None
+                        if c_in.isdigit():
+                            ci = int(c_in) - 1
+                            if 0 <= ci < len(headers): c_idx = ci
+                        else:
+                            matched = [i for i, h in enumerate(headers) if c_in.lower() in h.lower()]
+                            if matched: c_idx = matched[0]
+                        
+                        if c_idx is not None:
+                            mapped_col_indices.append(c_idx)
+                            break
+                        print("    [!] Kolom tidak valid, silakan coba lagi.")
+
+            elif map_mode == '2':
+                print(f"\nMasukkan {len(rules)} nomor kolom file sumber secara berurutan dipisahkan koma.")
+                comma_in = input("Nomor kolom (pisahkan koma): ").strip()
+                parts = [p.strip() for p in comma_in.split(',') if p.strip().isdigit()]
+                for p in parts:
+                    ci = int(p) - 1
+                    if 0 <= ci < len(headers):
+                        mapped_col_indices.append(ci)
+                
+                while len(mapped_col_indices) < len(rules):
+                    mapped_col_indices.append(0)
+
+            elif map_mode == '3':
+                skip_in = input("Masukkan nomor kolom yang ingin DIANULIR / DI-SKIP (pisahkan koma): ").strip()
+                skip_parts = {int(p.strip()) - 1 for p in skip_in.split(',') if p.strip().isdigit()}
+                active_indices = [i for i in range(len(headers)) if i not in skip_parts]
+                
+                mapped_col_indices = active_indices[:len(rules)]
+                while len(mapped_col_indices) < len(rules):
+                    mapped_col_indices.append(0)
+
+            elif map_mode == '4':
+                mapped_col_indices = list(range(min(len(headers), len(rules))))
+                while len(mapped_col_indices) < len(rules):
+                    mapped_col_indices.append(0)
+                print("[INFO] Menggunakan pemetaan otomatis sesuai urutan asli file.")
+
+            print("\n" + "-" * 70)
+            include_original_cols = input(" [?] Sertakan semua kolom asli di file output? (y/n) [Default: n]: ").strip().lower() == 'y'
+            include_header_row    = input(" [?] Masukkan baris header (nama kolom)?       (y/n) [Default: y]: ").strip().lower()
+            if not include_header_row:
+                include_header_row = 'y'
+            include_header = True if include_header_row == 'y' else False
+            print("-" * 70)
+
+            print("\nPilih Format Output Tujuan:")
+            print("    [1] XLSX (Microsoft Excel Workbook)")
+            print("    [2] TXT  (Tab-separated values)")
+            print("    [3] CSV  (Standar / Minimal Quoting)")
+            print("    [4] CSV  (Full Quoting / Dibungkus Tanda Kutip Ganda)")
+            out_fmt = input("Pilihan format (1-4) [Default: 1]: ").strip() or '1'
+
+            print("\n[INFO] Memproses penggabungan fixed-width (Concat & Padding)...")
+            processed_rows = []
+            
+            if include_original_cols:
+                final_headers = headers + [f"{selected_gid}_FIXED_STR"]
+            else:
+                final_headers = [f"{selected_gid}_FIXED_STR"]
+
+            for row in rows_data:
+                concat_buffer = []
+                for rule_idx, rule in enumerate(rules):
+                    req_len = rule['length']
+                    c_idx = mapped_col_indices[rule_idx] if rule_idx < len(mapped_col_indices) else 0
+                    val = str(row[c_idx]).strip() if c_idx < len(row) else ""
+
+                    if len(val) > req_len:
+                        val = val[:req_len]
+                    else:
+                        val = val.ljust(req_len, ' ')
+                    
+                    concat_buffer.append(val)
+                
+                full_string_line = "".join(concat_buffer)
+
+                if include_original_cols:
+                    new_row = list(row) + [full_string_line]
+                else:
+                    new_row = [full_string_line]
+
+                processed_rows.append(new_row)
+
+            base_file_name = os.path.splitext(os.path.basename(input_filename))[0]
+            default_output_name = f"{base_file_name}_{selected_gid}_concat_{timestamp_str}"
+            
+            custom_output_input = input(f"Masukkan nama file output [Default: {default_output_name}]: ").strip()
+            if not custom_output_input:
+                output_base = default_output_name
+            else:
+                if not custom_output_input.endswith(f"_{timestamp_str}"):
+                    output_base = f"{custom_output_input}_{timestamp_str}"
+                else:
+                    output_base = custom_output_input
+
+            if out_fmt == '2': output_file_name = output_base + ".txt"
+            elif out_fmt in ['3', '4']: output_file_name = output_base + ".csv"
+            else: output_file_name = output_base + ".xlsx"
+
+            output_name = os.path.join(dir_path, output_file_name)
+            total_target_len = sum(r['length'] for r in rules)
+
+            try:
+                if out_fmt == '1':
+                    def save_builder_xlsx(p):
+                        wb_out = openpyxl.Workbook()
+                        ws_out = wb_out.active
+                        ws_out.title = selected_gid[:30]
+                        if include_header:
+                            ws_out.append(final_headers)
+                        for r in processed_rows: ws_out.append(r)
+                        wb_out.save(p)
+                    if save_file_safely(save_builder_xlsx, output_name):
+                        print(f'\n[BERHASIL] File hasil gabungan fixed-width berhasil disimpan ke: "{output_name}"')
+                        print(f'           Total baris diproses: {len(processed_rows):,} baris (Panjang string per baris: {total_target_len} char).')
+                elif out_fmt == '2':
+                    def save_builder_txt(p):
+                        with open(p, 'w', encoding='utf-8', newline='') as f:
+                            writer = csv.writer(f, delimiter='\t', quoting=csv.QUOTE_MINIMAL)
+                            if include_header:
+                                writer.writerow(final_headers)
+                            writer.writerows(processed_rows)
+                    if save_file_safely(save_builder_txt, output_name):
+                        print(f'\n[BERHASIL] File hasil gabungan fixed-width berhasil disimpan ke: "{output_name}"')
+                        print(f'           Total baris diproses: {len(processed_rows):,} baris (Panjang string per baris: {total_target_len} char).')
+                elif out_fmt == '3':
+                    def save_builder_csv_min(p):
+                        with open(p, 'w', encoding='utf-8', newline='') as f:
+                            writer = csv.writer(f, quoting=csv.QUOTE_MINIMAL)
+                            if include_header:
+                                writer.writerow(final_headers)
+                            writer.writerows(processed_rows)
+                    if save_file_safely(save_builder_csv_min, output_name):
+                        print(f'\n[BERHASIL] File hasil gabungan fixed-width berhasil disimpan ke: "{output_name}"')
+                        print(f'           Total baris diproses: {len(processed_rows):,} baris (Panjang string per baris: {total_target_len} char).')
+                elif out_fmt == '4':
+                    def save_builder_csv_all(p):
+                        with open(p, 'w', encoding='utf-8', newline='') as f:
+                            writer = csv.writer(f, quoting=csv.QUOTE_ALL)
+                            if include_header:
+                                writer.writerow(final_headers)
+                            writer.writerows(processed_rows)
+                    if save_file_safely(save_builder_csv_all, output_name):
+                        print(f'\n[BERHASIL] File hasil gabungan fixed-width berhasil disimpan ke: "{output_name}"')
+                        print(f'           Total baris diproses: {len(processed_rows):,} baris (Panjang string per baris: {total_target_len} char).')
+            except Exception as e:
+                print(f"[FATAL ERROR] Gagal menyimpan file hasil builder: {e}")
+
+            press_to_continue()
+
+        elif pil == '2':
+            clear_screen()
+            print("=" * 70)
+            print("         CARI & FILTER GROUP TEMPLATE")
+            print("=" * 70)
+            keyword = input("🔍 Masukkan kata kunci pencarian (ID / Nama / Deskripsi): ").strip().lower()
+            if not keyword: continue
+            
+            found_matches = []
+            for g_id, g_info in groups_data.items():
+                if keyword in g_id.lower() or keyword in g_info['nama_group'].lower() or keyword in g_info['keterangan'].lower():
+                    found_matches.append((g_id, g_info))
+
+            print(f"\n--- HASIL PENCARIAN KATA KUNCI: '{keyword}' ---")
+            if not found_matches: print("    [!] Tidak ada Group Template cocok.")
+            else:
+                for g_id, g_info in found_matches:
+                    print(f" 📂 Group ID : [{g_id}] | Nama: {g_info['nama_group']} | Aturan: {len(g_info['kolom_rules'])} Kolom")
+            press_to_continue()
+
+        elif pil == '3':
+            clear_screen()
+            print("=" * 70)
+            print("         DAFTAR LENGKAP GROUP TEMPLATE & ATURAN KOLOM")
+            print("=" * 70)
+            for g_id, g_info in groups_data.items():
+                print(f" 📂 Group ID : [{g_id}] - {g_info['nama_group']}")
+                for r in g_info['kolom_rules']:
+                    print(f"      - [{r['urutan']}] Kolom: {r['kolom'].ljust(18)} | Length: {r['length']} char")
+                print("-" * 65)
+            press_to_continue()
+
+# =============================================================================
+# MODUL 10: UNIVERSAL FILE LOCKER & UNLOCKER (ENCRYPTION SUITE)
+# =============================================================================
+def generate_key_from_password(password: str, salt: bytes) -> bytes:
+    """Membuat kunci enkripsi yang aman dari sandi menggunakan PBKDF2."""
+    kdf = hashlib.pbkdf2_hmac(
+        'sha256',
+        password.encode('utf-8'),
+        salt,
+        100000
+    )
+    return base64.urlsafe_b64encode(kdf)
+
+def encrypt_file_module(file_path: str, password: str):
+    """Mengunci/mengacak isi file menggunakan Fernet (AES)."""
+    if not os.path.exists(file_path):
+        print(f"\n[-] Error: File '{file_path}' tidak ditemukan!")
+        return
+
+    try:
+        with open(file_path, 'rb') as f:
+            original_data = f.read()
+
+        salt = os.urandom(16)
+        key = generate_key_from_password(password, salt)
+        
+        f_crypt = Fernet(key)
+        encrypted_data = f_crypt.encrypt(original_data)
+
+        payload = salt + encrypted_data
+
+        with open(file_path, 'wb') as f:
+            f.write(payload)
+
+        print(f"\n[+] BERHASIL: File berhasil dikunci/di-enkripsi!")
+    except Exception as e:
+        print(f"\n[-] Terjadi kesalahan saat enkripsi: {e}")
+
+def decrypt_file_module(file_path: str, password: str):
+    """Membuka kembali file terenkripsi ke bentuk aslinya."""
+    if not os.path.exists(file_path):
+        print(f"\n[-] Error: File '{file_path}' tidak ditemukan!")
+        return
+
+    try:
+        with open(file_path, 'rb') as f:
+            payload = f.read()
+
+        if len(payload) < 16:
+            print("\n[-] Error: File bukan file terenkripsi yang valid atau sudah rusak.")
+            return
+
+        salt = payload[:16]
+        encrypted_data = payload[16:]
+
+        key = generate_key_from_password(password, salt)
+        f_crypt = Fernet(key)
+        
+        decrypted_data = f_crypt.decrypt(encrypted_data)
+
+        with open(file_path, 'wb') as f:
+            f.write(decrypted_data)
+
+        print(f"\n[+] BERHASIL: File berhasil dibuka dan dikembalikan seperti semula!")
+    except InvalidToken:
+        print("\n[-] Error: Sandi salah atau file tidak cocok!")
+    except Exception as e:
+        print(f"\n[-] Terjadi kesalahan saat dekripsi: {e}")
+
+def run_file_locker():
+    while True:
+        clear_screen()
+        print("=" * 70)
+        print("     MODUL 10: UNIVERSAL FILE LOCKER & UNLOCKER (ENCRYPTION) 🔒")
+        print("              Copyright (c) Hendrawan CBS 2026")
+        print("=" * 70)
+        print(" MENU FILE LOCKER:")
+        print("    [1] 🔒 Enkripsi File (Kunci / Acak File Apa Saja)")
+        print("    [2] 🔓 Dekripsi File (Buka Kunci File)")
+        print("    [0] 🔙 Kembali ke Menu Utama Workstation")
+        print("=" * 70)
+
+        choice = input("\nPilih menu (0/1/2): ").strip()
+
+        if choice == '1':
+            print("\n--- MENU ENKRIPSI FILE ---")
+            path = resolve_input_file("Masukkan path file (Atau Drag & Drop): ")
+            if not path or not os.path.exists(path):
+                print("\n[!] File tidak ditemukan atau path tidak valid.")
+                press_to_continue()
+                continue
+            
+            password = getpass.getpass("Masukkan Sandi Enkripsi: ")
+            confirm_pass = getpass.getpass("Konfirmasi Sandi Enkripsi: ")
+
+            if password != confirm_pass:
+                print("\n[-] Sandi tidak cocok! Proses dibatalkan.")
+                press_to_continue()
+                continue
+
+            encrypt_file_module(path, password)
+            press_to_continue()
+
+        elif choice == '2':
+            print("\n--- MENU DEKRIPSI FILE ---")
+            path = resolve_input_file("Masukkan path file (Atau Drag & Drop): ")
+            if not path or not os.path.exists(path):
+                print("\n[!] File tidak ditemukan atau path tidak valid.")
+                press_to_continue()
+                continue
+
+            password = getpass.getpass("Masukkan Sandi Pembuka: ")
+
+            decrypt_file_module(path, password)
+            press_to_continue()
+
+        elif choice == '0':
+            break
+        else:
+            print("\n[-] Pilihan tidak valid.")
+            press_to_continue()
+
+# =============================================================================
+# MENU UTAMA WORKSTATION
+# =============================================================================
+def main():
+    while True:
+        clear_screen()
+        print("=" * 70)
+        print("            PROGRAM PENGOLAHAN DATA - UTILITY WORKSTATION")
+        print("              Copyright (c) Hendrawan CBS 2026")
+        print("=" * 70)
+        print(" MENU UTAMA:")
+        print("  [1] File Splitter        : Pecah file raksasa menjadi beberapa bagian kecil")
+        print("  [2] Data Merger          : Gabungkan banyak file / isi 1 folder penuh")
+        print("  [3] Data Validator       : Validasi Audit Lintas Sheet (Unique, Regex, IF-THEN, Enum)")
+        print("  [4] File Converter       : Konversi format file silang (.xlsx, .csv, .txt)")
+        print("  [5] Data Profiler        : Medical check-up lengkap (% kelengkapan, unik, anomali)")
+        print("  [6] Data Searcher        : Cari data spesifik (General atau Per Kolom)")
+        print("  [7] Whitespace Sanitizer : Deteksi & Bersihkan spasi sampah (Kanan/Kiri) 🧹")
+        print("  [8] Advanced Splitter    : Pecah string panjang per kolom (Fixed-Width / MID) 📐")
+        print("  [9] Advanced Builder     : Gabung & Padding kolom menjadi Fixed-Width (CONCAT) 🔗")
+        print("  [10] File Locker         : Kunci / Buka Kunci File Berbagai Ekstensi (AES) 🔒")
+        print("  [0] Keluar               : Tutup aplikasi workstation")
+        print("=" * 70)
+        
+        pil = input(" -> Pilih menu (0-10): ").strip()
+        
+        if pil == '1': run_splitter()
+        elif pil == '2': run_merger()
+        elif pil == '3': run_validator()
+        elif pil == '4': run_converter()
+        elif pil == '5': run_profiler()
+        elif pil == '6': run_searcher()
+        elif pil == '7': run_sanitizer()
+        elif pil == '8': run_advanced_splitter()
+        elif pil == '9': run_advanced_builder()
+        elif pil == '10': run_file_locker()
+        elif pil == '0':
+            print("\n" + "="*70)
+            print("  Terima kasih telah menggunakan Program Pengolahan Data.")
+            print("  Copyright (c) Hendrawan CBS 2026. Sampai jumpa!")
+            print("="*70)
+            sys.exit(0)
+        else:
+            print("\n[!] Pilihan tidak valid. Masukkan angka 0-10.")
+            input("    Tekan ENTER untuk mencoba lagi...")
+
+if __name__ == "__main__": 
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\n\n[!] Program dihentikan secara paksa oleh pengguna.")
+        sys.exit(0)

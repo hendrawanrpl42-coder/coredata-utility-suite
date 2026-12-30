@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Local workstation runtime & output artifacts
+config_master.xlsx
+*_lolos.xlsx
+*_error_log.xlsx
+hasil_pecah_*
+master_gabungan_*
+hasil_konversi_*
+data_bersih_*
+hasil_report_validasi_*
+.dpw_tmp_*
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# PyInstaller build artifacts
+build/
+dist/
+*.spec
+

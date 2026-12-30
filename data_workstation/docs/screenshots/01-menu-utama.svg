@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="561" viewBox="0 0 720 561" role="img" aria-label="DataWorkstation.exe — Menu Utama (v2.0)">
+  <defs>
+    <style>
+      .term-text {
+        font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", "Consolas", "DejaVu Sans Mono", monospace;
+        font-size: 13px;
+      }
+      .title-text {
+        font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+        font-size: 12px;
+        font-weight: 600;
+        fill: #9aa5b8;
+      }
+    </style>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#141923"/>
+      <stop offset="100%" stop-color="#0d1117"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="720" height="561" rx="12" ry="12" fill="url(#bg)" stroke="#2b3342" stroke-width="1"/>
+  <path d="M 0 12 Q 0 0 12 0 L 708 0 Q 720 0 720 12 L 720 38 L 0 38 Z" fill="#1b2230"/>
+  <line x1="0" y1="38" x2="720" y2="38" stroke="#2b3342" stroke-width="1"/>
+  <circle cx="20" cy="19" r="5.5" fill="#ff5f56"/>
+  <circle cx="38" cy="19" r="5.5" fill="#ffbd2e"/>
+  <circle cx="56" cy="19" r="5.5" fill="#27c93f"/>
+  <text x="360.0" y="23" text-anchor="middle" class="title-text">DataWorkstation.exe — Menu Utama (v2.0)</text>
+  <g class="term-text">
+  <text x="22" y="65.0" xml:space="preserve"><tspan fill="#22b8cf">╭──────────────────────────────────────────────────────────────────────────╮</tspan></text>
+  <text x="22" y="84.5" xml:space="preserve"><tspan fill="#22b8cf">│</tspan><tspan fill="#d8dee9">                   </tspan><tspan fill="#f1f3f5" font-weight="700"> DATA PROCESSING WORKSTATION (v2.0) </tspan><tspan fill="#d8dee9">                   </tspan><tspan fill="#22b8cf">│</tspan></text>
+  <text x="22" y="104.0" xml:space="preserve"><tspan fill="#22b8cf">│</tspan><tspan fill="#d8dee9">                    </tspan><tspan fill="#d8dee9" opacity="0.72"> Copyright (c) Hendrawan CBS 2026 </tspan><tspan fill="#d8dee9">                    </tspan><tspan fill="#22b8cf">│</tspan></text>
+  <text x="22" y="123.5" xml:space="preserve"><tspan fill="#22b8cf">╰──────────────────────────────────────────────────────────────────────────╯</tspan></text>
+  <text x="22" y="143.0" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#7c8596">Status Modul:</tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#51cf66">Excel (openpyxl): OK</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#7c8596">|</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#51cf66">Enkripsi (cryptography): OK</tspan></text>
+  <text x="22" y="162.5" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#7c8596">Folder Aktif:</tspan><tspan fill="#d8dee9"> C:\Users\Operator\DataWorkstation</tspan></text>
+  <text x="22" y="182.0" xml:space="preserve"><tspan fill="#7c8596">────────────────────────────────────────────────────────────────────────────</tspan></text>
+  <text x="22" y="201.5" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">OPERASI FILE &amp; TABULAR</tspan></text>
+  <text x="22" y="221.0" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">[1]</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#f1f3f5">File Splitter         </tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">Pecah file besar menjadi beberapa bagian</tspan></text>
+  <text x="22" y="240.5" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">[2]</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#f1f3f5">Data Merger           </tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">Gabungkan banyak file / isi 1 folder penuh</tspan></text>
+  <text x="22" y="260.0" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">[3]</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#f1f3f5">Data Validator        </tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">Audit lintas sheet (Unique, Regex, IF-THEN, Enum)</tspan></text>
+  <text x="22" y="279.5" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">[4]</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#f1f3f5">File Converter        </tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">Konversi silang (.xlsx, .csv, .txt)</tspan></text>
+  <text x="22" y="299.0" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">[5]</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#f1f3f5">Data Profiler         </tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">Medical check-up (% terisi, unik, spasi ekstra)</tspan></text>
+  <text x="22" y="318.5" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">[6]</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#f1f3f5">Data Searcher         </tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">Cari data spesifik (General / Per Kolom)</tspan></text>
+  <text x="22" y="338.0" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">[7]</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#f1f3f5">Whitespace Sanitizer  </tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">Deteksi &amp; bersihkan spasi sampah kiri/kanan</tspan></text>
+  <text x="22" y="377.0" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">FIXED-WIDTH &amp; KEAMANAN</tspan></text>
+  <text x="22" y="396.5" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">[8]</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#f1f3f5">Advanced Splitter     </tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">Pecah string panjang per kolom (Fixed-Width / MID)</tspan></text>
+  <text x="22" y="416.0" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">[9]</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#f1f3f5">Advanced Builder      </tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">Gabung &amp; padding kolom menjadi Fixed-Width (CONCAT)</tspan></text>
+  <text x="22" y="435.5" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">[10]</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#f1f3f5">File Locker (AES)     </tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">Enkripsi / Dekripsi file apa saja secara aman</tspan></text>
+  <text x="22" y="474.5" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#ff6b6b" font-weight="700">[0]</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#f1f3f5">Keluar                </tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">Tutup aplikasi workstation</tspan></text>
+  <text x="22" y="494.0" xml:space="preserve"><tspan fill="#7c8596">────────────────────────────────────────────────────────────────────────────</tspan></text>
+  <text x="22" y="533.0" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#51cf66">[OK]</tspan><tspan fill="#d8dee9">   Terima kasih telah menggunakan DATA PROCESSING WORKSTATION. Sampai jumpa!</tspan></text>
+  </g>
+</svg>

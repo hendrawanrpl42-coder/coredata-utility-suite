@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="778" height="678" viewBox="0 0 778 678" role="img" aria-label="DataWorkstation.exe — Modul 3: Laporan Audit Validasi Data">
+  <defs>
+    <style>
+      .term-text {
+        font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", "Consolas", "DejaVu Sans Mono", monospace;
+        font-size: 13px;
+      }
+      .title-text {
+        font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+        font-size: 12px;
+        font-weight: 600;
+        fill: #9aa5b8;
+      }
+    </style>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#141923"/>
+      <stop offset="100%" stop-color="#0d1117"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="778" height="678" rx="12" ry="12" fill="url(#bg)" stroke="#2b3342" stroke-width="1"/>
+  <path d="M 0 12 Q 0 0 12 0 L 766 0 Q 778 0 778 12 L 778 38 L 0 38 Z" fill="#1b2230"/>
+  <line x1="0" y1="38" x2="778" y2="38" stroke="#2b3342" stroke-width="1"/>
+  <circle cx="20" cy="19" r="5.5" fill="#ff5f56"/>
+  <circle cx="38" cy="19" r="5.5" fill="#ffbd2e"/>
+  <circle cx="56" cy="19" r="5.5" fill="#27c93f"/>
+  <text x="389.0" y="23" text-anchor="middle" class="title-text">DataWorkstation.exe — Modul 3: Laporan Audit Validasi Data</text>
+  <g class="term-text">
+  <text x="22" y="65.0" xml:space="preserve"><tspan fill="#d8dee9">==========================================================================</tspan></text>
+  <text x="22" y="84.5" xml:space="preserve"><tspan fill="#d8dee9">  HASIL AUDIT VALIDASI DATA LINTAS SHEET (FULL REPORT)</tspan></text>
+  <text x="22" y="104.0" xml:space="preserve"><tspan fill="#d8dee9">  Copyright (c) Hendrawan CBS 2026 | 20261230_053257</tspan></text>
+  <text x="22" y="123.5" xml:space="preserve"><tspan fill="#d8dee9">==========================================================================</tspan></text>
+  <text x="22" y="143.0" xml:space="preserve"><tspan fill="#d8dee9">  File Sumber                  : sample_transaksi.csv</tspan></text>
+  <text x="22" y="162.5" xml:space="preserve"><tspan fill="#d8dee9">  Total Baris Error Ditemukan  : 2 baris</tspan></text>
+  <text x="22" y="182.0" xml:space="preserve"><tspan fill="#d8dee9">==========================================================================</tspan></text>
+  <text x="22" y="221.0" xml:space="preserve"><tspan fill="#d8dee9">[SHEET: TEXT_DATA]</tspan></text>
+  <text x="22" y="240.5" xml:space="preserve"><tspan fill="#d8dee9">--------------------------------------------------------------------------</tspan></text>
+  <text x="22" y="260.0" xml:space="preserve"><tspan fill="#d8dee9">  KATEGORI: 1. Cek Keunikan Kolom (Single)</tspan></text>
+  <text x="22" y="279.5" xml:space="preserve"><tspan fill="#d8dee9">    [ERR] [ID_TX] (1 grup duplikat)</tspan></text>
+  <text x="22" y="299.0" xml:space="preserve"><tspan fill="#d8dee9">          * bernilai &quot;TX002&quot; duplikat (muncul di baris: 2, 3)</tspan></text>
+  <text x="22" y="318.5" xml:space="preserve"><tspan fill="#d8dee9">  KATEGORI: 3. Cek Tipe Angka Murni</tspan></text>
+  <text x="22" y="338.0" xml:space="preserve"><tspan fill="#d8dee9">    [ERR] [NOMINAL] (1 error)</tspan></text>
+  <text x="22" y="357.5" xml:space="preserve"><tspan fill="#d8dee9">          Contoh: bukan angka murni (&quot;ABC123&quot;)</tspan></text>
+  <text x="22" y="377.0" xml:space="preserve"><tspan fill="#d8dee9">          - Baris 3     | Data: &quot;ABC123&quot;</tspan></text>
+  <text x="22" y="396.5" xml:space="preserve"><tspan fill="#d8dee9">  KATEGORI: 5. Cek Validasi Tanggal</tspan></text>
+  <text x="22" y="416.0" xml:space="preserve"><tspan fill="#d8dee9">    [ERR] [TANGGAL_ISO] (1 error)</tspan></text>
+  <text x="22" y="435.5" xml:space="preserve"><tspan fill="#d8dee9">          Contoh: tanggal tidak valid (ISO)</tspan></text>
+  <text x="22" y="455.0" xml:space="preserve"><tspan fill="#d8dee9">          - Baris 2     | Data: &quot;20260229&quot;</tspan></text>
+  <text x="22" y="474.5" xml:space="preserve"><tspan fill="#d8dee9">  KATEGORI: 6. Cek Pola Format (Regex)</tspan></text>
+  <text x="22" y="494.0" xml:space="preserve"><tspan fill="#d8dee9">    [ERR] [EMAIL] (1 error)</tspan></text>
+  <text x="22" y="513.5" xml:space="preserve"><tspan fill="#d8dee9">          Contoh: gagal memenuhi format [Format Email Valid | Pola: ^[\w\.-]+@[\w\.-]+\.\w+$]</tspan></text>
+  <text x="22" y="533.0" xml:space="preserve"><tspan fill="#d8dee9">          - Baris 2     | Data: &quot;budi-invalid-email&quot;</tspan></text>
+  <text x="22" y="552.5" xml:space="preserve"><tspan fill="#d8dee9">  KATEGORI: 8. Cek Enum / List of Values (LOV)</tspan></text>
+  <text x="22" y="572.0" xml:space="preserve"><tspan fill="#d8dee9">    [ERR] [KODE_TX] (1 error)</tspan></text>
+  <text x="22" y="591.5" xml:space="preserve"><tspan fill="#d8dee9">          Contoh: nilai &quot;XX&quot; tidak terdaftar di referensi valid</tspan></text>
+  <text x="22" y="611.0" xml:space="preserve"><tspan fill="#d8dee9">          - Baris 3     | Data: &quot;XX&quot;</tspan></text>
+  <text x="22" y="650.0" xml:space="preserve"><tspan fill="#7c8596">────────────────────────────────────────────────────────────────────────────</tspan></text>
+  </g>
+</svg>
