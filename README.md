@@ -53,7 +53,7 @@ Tidak ada versi Pro, tidak ada masa *trial*, tidak ada *watermark*, dan tidak ad
 
 ## Tampilan Menu Utama
 
-![Menu Utama Data Processing Workstation](data_workstation/docs/screenshots/00-menu-utama.svg)
+![Menu Utama Data Processing Workstation](docs/screenshots/00-menu-utama.svg)
 
 ---
 
@@ -66,7 +66,7 @@ Semua tampilan di bawah ini adalah hasil jalan asli dari **Data Processing Works
 >
 > **Hasil:** Dipecah otomatis jadi 5 file rapi (`part_1` s/d `part_5`), header tetap ikut di tiap file, tersedia dalam `XLSX`, `TXT`, `CSV Standar`, atau `CSV Full Quote`.
 
-![Modul 1 File Splitter](data_workstation/docs/screenshots/mod-01-splitter.svg)
+![Modul 1 File Splitter](docs/screenshots/mod-01-splitter.svg)
 
 ---
 
@@ -75,7 +75,7 @@ Semua tampilan di bawah ini adalah hasil jalan asli dari **Data Processing Works
 >
 > **Hasil:** Pilih mode **Full Folder**, **Prefix Match**, atau **Manual List** — seluruh 48.250 baris langsung tergabung rapi ke 1 file master.
 
-![Modul 2 Data Merger](data_workstation/docs/screenshots/mod-02-merger.svg)
+![Modul 2 Data Merger](docs/screenshots/mod-02-merger.svg)
 
 ---
 
@@ -84,7 +84,7 @@ Semua tampilan di bawah ini adalah hasil jalan asli dari **Data Processing Works
 >
 > **Hasil:** Modul 3 mengecek lintas sheet dengan **8 jenis aturan** (*Unique* single/multi-kolom, *Required*, *Numeric*, *Length* exact/max/min, *Date* ISO/AS400, *Regex*, *IF-THEN*, dan *Enum/LOV* dari input manual atau file referensi). Bisa langsung tampil di layar, disimpan ke `.txt`, atau dipisah otomatis menjadi `_lolos.xlsx` dan `_error_log.xlsx`.
 
-![Modul 3 Data Validator](data_workstation/docs/screenshots/mod-03-validator.svg)
+![Modul 3 Data Validator](docs/screenshots/mod-03-validator.svg)
 
 ---
 
@@ -93,7 +93,7 @@ Semua tampilan di bawah ini adalah hasil jalan asli dari **Data Processing Works
 >
 > **Hasil:** Konversi silang instan sambil memilih sheet yang diinginkan dan aturan tanda kutip CSV.
 
-![Modul 4 File Converter](data_workstation/docs/screenshots/mod-04-converter.svg)
+![Modul 4 File Converter](docs/screenshots/mod-04-converter.svg)
 
 ---
 
@@ -102,7 +102,7 @@ Semua tampilan di bawah ini adalah hasil jalan asli dari **Data Processing Works
 >
 > **Hasil:** Langsung keluar tabel ringkas `% Terisi`, jumlah kosong, nilai unik, dan peringatan **Spasi Ekstra** — akurat untuk Excel maupun CSV/TXT.
 
-![Modul 5 Data Profiler](data_workstation/docs/screenshots/mod-05-profiler.svg)
+![Modul 5 Data Profiler](docs/screenshots/mod-05-profiler.svg)
 
 ---
 
@@ -111,7 +111,7 @@ Semua tampilan di bawah ini adalah hasil jalan asli dari **Data Processing Works
 >
 > **Hasil:** Cari di semua kolom (*General Search*) atau 1 kolom tertentu (*Targeted Search*), detail barisnya langsung tampil rapi di terminal.
 
-![Modul 6 Data Searcher](data_workstation/docs/screenshots/mod-06-searcher.svg)
+![Modul 6 Data Searcher](docs/screenshots/mod-06-searcher.svg)
 
 ---
 
@@ -120,7 +120,7 @@ Semua tampilan di bawah ini adalah hasil jalan asli dari **Data Processing Works
 >
 > **Hasil:** Mendeteksi persis kolom mana saja yang kotor (Excel maupun CSV/TXT), lalu bersihkan sekaligus (**Global Strip**) atau pilih kolom tertentu saja.
 
-![Modul 7 Whitespace Sanitizer](data_workstation/docs/screenshots/mod-07-sanitizer.svg)
+![Modul 7 Whitespace Sanitizer](docs/screenshots/mod-07-sanitizer.svg)
 
 ---
 
@@ -135,7 +135,7 @@ Semua tampilan di bawah ini adalah hasil jalan asli dari **Data Processing Works
 >
 > **Hasil:** Modul 8 menjaga spasi awal tetap utuh dan memotong tepat sesuai template `config_master.xlsx` (tambah/edit/hapus template bisa langsung dari CLI atau Excel).
 
-![Modul 8 Fixed-Width Splitter](data_workstation/docs/screenshots/mod-08-fixed-width-splitter.svg)
+![Modul 8 Fixed-Width Splitter](docs/screenshots/mod-08-fixed-width-splitter.svg)
 
 ---
 
@@ -144,7 +144,7 @@ Semua tampilan di bawah ini adalah hasil jalan asli dari **Data Processing Works
 >
 > **Hasil:** Pilih 1 dari 4 metode pemetaan kolom (Manual, Daftar Koma, Skip Kolom, atau Otomatis) — nilai kurang panjang otomatis ditambah spasi, nilai kepanjangan otomatis dipotong presisi.
 
-![Modul 9 Fixed-Width Builder](data_workstation/docs/screenshots/mod-09-fixed-width-builder.svg)
+![Modul 9 Fixed-Width Builder](docs/screenshots/mod-09-fixed-width-builder.svg)
 
 ---
 
@@ -153,7 +153,7 @@ Semua tampilan di bawah ini adalah hasil jalan asli dari **Data Processing Works
 >
 > **Hasil:** File dienkripsi dengan **PBKDF2-HMAC-SHA256 (100.000 iterasi)** + **Fernet (AES-128-CBC + HMAC-SHA256)**. Penulisan dilakukan secara *atomic* agar file tidak rusak jika terputus, dan dilindungi header `DPWLOCK1` agar tidak terenkripsi dua kali (tetap bisa membuka file terenkripsi versi lama).
 
-![Modul 10 File Locker](data_workstation/docs/screenshots/mod-10-file-locker.svg)
+![Modul 10 File Locker](docs/screenshots/mod-10-file-locker.svg)
 
 ---
 
@@ -162,10 +162,10 @@ Semua tampilan di bawah ini adalah hasil jalan asli dari **Data Processing Works
 Kalau pakai **macOS / Linux**, atau ingin menjalankan dari *source code* Python:
 
 1. **Install Python 3.10+** *(di Windows pastikan centang `Add python.exe to PATH`)*.
-2. **Clone & masuk folder aplikasi:**
+2. **Clone & masuk folder repositori:**
    ```bash
    git clone <URL_REPO_INI>
-   cd <NAMA_FOLDER_REPO>/data_workstation
+   cd <NAMA_FOLDER_REPO>
    ```
 3. **Install 2 library yang dipakai** (sisanya bawaan Python):
    ```bash
@@ -194,21 +194,19 @@ Kalau pakai **macOS / Linux**, atau ingin menjalankan dari *source code* Python:
 
 ### Build `.exe` Sendiri
 - **Otomatis lewat GitHub Actions:** Setiap push ke `main` langsung menguji kode, membangun `DataWorkstation.exe`, melakukan *smoke test*, dan menerbitkannya ke tab **Releases**.
-- **Lokal di Windows:** Jalankan `data_workstation\build_exe.bat`.
+- **Lokal di Windows:**
+  ```powershell
+  pip install -r requirements.txt pyinstaller
+  pyinstaller --onefile --console --name DataWorkstation --collect-all cryptography --collect-submodules openpyxl --hidden-import openpyxl.cell._writer --hidden-import _cffi_backend data_workstation.py
+  ```
 
 ---
-
-## File Contoh Siap Coba
-
-Di folder [`data_workstation/examples/`](data_workstation/examples/) tersedia:
-- `sample_transaksi.csv` — data uji Modul 3, 5, 6, & 7 (berisi duplikat, tanggal invalid, nominal huruf, email salah, dan spasi ekstra).
-- `sample_fixed_width.txt` — data uji Modul 8 & 9 (termasuk baris dengan spasi awal).
 
 ## Info Tambahan
 
 - **File `.xls` lama (Excel 97–2003):** Simpan ulang sebagai `.xlsx` atau `.csv` terlebih dahulu karena `openpyxl` hanya mendukung `.xlsx`/`.xlsm`.
 - **Lupa sandi Modul 10:** Tidak ada *backdoor* karena kunci dibuat langsung dari sandi Anda — simpan cadangan file penting.
-- **Uji otomatis:** Jalankan `python data_workstation/test_workstation.py`.
+- **Uji otomatis:** Jalankan `python test_workstation.py` untuk memastikan seluruh fungsi berjalan benar.
 
 ---
 

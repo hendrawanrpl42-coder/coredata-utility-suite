@@ -19,7 +19,7 @@ on:
         type: boolean
         default: false
       release_tag:
-        description: "Nama tag release (contoh: v2.0.0) jika ingin membuat Release"
+        description: "Nama tag release (contoh: v2.0.0)"
         required: false
         type: string
         default: "v2.0.0"
@@ -33,10 +33,6 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
 
-    defaults:
-      run:
-        working-directory: data_workstation
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -46,7 +42,7 @@ jobs:
         with:
           python-version: "3.11"
           cache: "pip"
-          cache-dependency-path: "data_workstation/requirements.txt"
+          cache-dependency-path: "requirements.txt"
 
       - name: Install dependencies & PyInstaller
         shell: pwsh
@@ -100,8 +96,8 @@ jobs:
         with:
           name: DataWorkstation-Windows-x64
           path: |
-            data_workstation/dist/DataWorkstation.exe
-            data_workstation/dist/DataWorkstation.exe.sha256
+            dist/DataWorkstation.exe
+            dist/DataWorkstation.exe.sha256
           if-no-files-found: error
           retention-days: 90
 
@@ -114,8 +110,8 @@ jobs:
           make_latest: "true"
           generate_release_notes: true
           files: |
-            data_workstation/dist/DataWorkstation.exe
-            data_workstation/dist/DataWorkstation.exe.sha256
+            dist/DataWorkstation.exe
+            dist/DataWorkstation.exe.sha256
           body: |
             ### Download Langsung (Gratis & Full Akses — Windows 64-bit)
             Unduh **`DataWorkstation.exe`** di bagian **Assets** di bawah, lalu langsung jalankan tanpa instal Python.
@@ -136,5 +132,5 @@ jobs:
           make_latest: "true"
           generate_release_notes: true
           files: |
-            data_workstation/dist/DataWorkstation.exe
-            data_workstation/dist/DataWorkstation.exe.sha256
+            dist/DataWorkstation.exe
+            dist/DataWorkstation.exe.sha256

@@ -6,3 +6,22 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Python & PyInstaller
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.spec
+
+# Local workstation runtime outputs
+config_master.xlsx
+*_lolos.xlsx
+*_error_log.xlsx
+hasil_pecah_*
+master_gabungan_*
+hasil_konversi_*
+data_bersih_*
+hasil_report_validasi_*
+.dpw_tmp_*
+
