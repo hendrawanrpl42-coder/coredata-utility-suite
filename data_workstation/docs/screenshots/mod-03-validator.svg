@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="778" height="678" viewBox="0 0 778 678" role="img" aria-label="DataWorkstation.exe — Modul 3: Laporan Audit Validasi Data">
+<svg xmlns="http://www.w3.org/2000/svg" width="778" height="678" viewBox="0 0 778 678" role="img" aria-label="DataWorkstation.exe — Modul 3: Data Validator (Audit Report)">
   <defs>
     <style>
       .term-text {
@@ -23,11 +23,11 @@
   <circle cx="20" cy="19" r="5.5" fill="#ff5f56"/>
   <circle cx="38" cy="19" r="5.5" fill="#ffbd2e"/>
   <circle cx="56" cy="19" r="5.5" fill="#27c93f"/>
-  <text x="389.0" y="23" text-anchor="middle" class="title-text">DataWorkstation.exe — Modul 3: Laporan Audit Validasi Data</text>
+  <text x="389.0" y="23" text-anchor="middle" class="title-text">DataWorkstation.exe — Modul 3: Data Validator (Audit Report)</text>
   <g class="term-text">
   <text x="22" y="65.0" xml:space="preserve"><tspan fill="#d8dee9">==========================================================================</tspan></text>
   <text x="22" y="84.5" xml:space="preserve"><tspan fill="#d8dee9">  HASIL AUDIT VALIDASI DATA LINTAS SHEET (FULL REPORT)</tspan></text>
-  <text x="22" y="104.0" xml:space="preserve"><tspan fill="#d8dee9">  Copyright (c) Hendrawan CBS 2026 | 20261230_053257</tspan></text>
+  <text x="22" y="104.0" xml:space="preserve"><tspan fill="#d8dee9">  Copyright (c) Hendrawan 2026 | 20261230_054043</tspan></text>
   <text x="22" y="123.5" xml:space="preserve"><tspan fill="#d8dee9">==========================================================================</tspan></text>
   <text x="22" y="143.0" xml:space="preserve"><tspan fill="#d8dee9">  File Sumber                  : sample_transaksi.csv</tspan></text>
   <text x="22" y="162.5" xml:space="preserve"><tspan fill="#d8dee9">  Total Baris Error Ditemukan  : 2 baris</tspan></text>

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="639" viewBox="0 0 720 639" role="img" aria-label="DataWorkstation.exe — Modul 6: Data Searcher &amp; Detail Finder">
+  <defs>
+    <style>
+      .term-text {
+        font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", "Consolas", "DejaVu Sans Mono", monospace;
+        font-size: 13px;
+      }
+      .title-text {
+        font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+        font-size: 12px;
+        font-weight: 600;
+        fill: #9aa5b8;
+      }
+    </style>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#141923"/>
+      <stop offset="100%" stop-color="#0d1117"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="720" height="639" rx="12" ry="12" fill="url(#bg)" stroke="#2b3342" stroke-width="1"/>
+  <path d="M 0 12 Q 0 0 12 0 L 708 0 Q 720 0 720 12 L 720 38 L 0 38 Z" fill="#1b2230"/>
+  <line x1="0" y1="38" x2="720" y2="38" stroke="#2b3342" stroke-width="1"/>
+  <circle cx="20" cy="19" r="5.5" fill="#ff5f56"/>
+  <circle cx="38" cy="19" r="5.5" fill="#ffbd2e"/>
+  <circle cx="56" cy="19" r="5.5" fill="#27c93f"/>
+  <text x="360.0" y="23" text-anchor="middle" class="title-text">DataWorkstation.exe — Modul 6: Data Searcher &amp; Detail Finder</text>
+  <g class="term-text">
+  <text x="22" y="65.0" xml:space="preserve"><tspan fill="#22b8cf">╭──────────────────────────────────────────────────────────────────────────╮</tspan></text>
+  <text x="22" y="84.5" xml:space="preserve"><tspan fill="#22b8cf">│</tspan><tspan fill="#d8dee9">                 </tspan><tspan fill="#f1f3f5" font-weight="700"> MODUL 6: DATA SEARCHER &amp; DETAIL FINDER </tspan><tspan fill="#d8dee9">                 </tspan><tspan fill="#22b8cf">│</tspan></text>
+  <text x="22" y="104.0" xml:space="preserve"><tspan fill="#22b8cf">│</tspan><tspan fill="#d8dee9">                      </tspan><tspan fill="#d8dee9" opacity="0.72"> Copyright (c) Hendrawan 2026 </tspan><tspan fill="#d8dee9">                      </tspan><tspan fill="#22b8cf">│</tspan></text>
+  <text x="22" y="123.5" xml:space="preserve"><tspan fill="#22b8cf">╰──────────────────────────────────────────────────────────────────────────╯</tspan></text>
+  <text x="22" y="143.0" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#7c8596">Workstation › Modul 6 › Text_Data</tspan></text>
+  <text x="22" y="162.5" xml:space="preserve"><tspan fill="#7c8596">────────────────────────────────────────────────────────────────────────────</tspan></text>
+  <text x="22" y="182.0" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">[1]</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#f1f3f5">General Search        </tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">Cari kata kunci di semua kolom</tspan></text>
+  <text x="22" y="201.5" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">[2]</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#f1f3f5">Targeted Search       </tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">Cari pada 1 kolom spesifik</tspan></text>
+  <text x="22" y="240.5" xml:space="preserve"><tspan fill="#22b8cf" font-weight="700">• HASIL PENCARIAN: &#x27;TX002&#x27; (2 cocok)</tspan></text>
+  <text x="22" y="260.0" xml:space="preserve"><tspan fill="#7c8596">──────────────────────────────────────────</tspan></text>
+  <text x="22" y="299.0" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">Baris ke-2</tspan></text>
+  <text x="22" y="318.5" xml:space="preserve"><tspan fill="#d8dee9">    </tspan><tspan fill="#7c8596">ID_TX            :</tspan><tspan fill="#d8dee9"> TX002</tspan></text>
+  <text x="22" y="338.0" xml:space="preserve"><tspan fill="#d8dee9">    </tspan><tspan fill="#7c8596">NO_REK           :</tspan><tspan fill="#d8dee9"> 0012345679</tspan></text>
+  <text x="22" y="357.5" xml:space="preserve"><tspan fill="#d8dee9">    </tspan><tspan fill="#7c8596">TANGGAL_ISO      :</tspan><tspan fill="#d8dee9"> 20260229</tspan></text>
+  <text x="22" y="377.0" xml:space="preserve"><tspan fill="#d8dee9">    </tspan><tspan fill="#7c8596">KODE_TX          :</tspan><tspan fill="#d8dee9"> DR</tspan></text>
+  <text x="22" y="396.5" xml:space="preserve"><tspan fill="#d8dee9">    </tspan><tspan fill="#7c8596">NOMINAL          :</tspan><tspan fill="#d8dee9"> 250000</tspan></text>
+  <text x="22" y="416.0" xml:space="preserve"><tspan fill="#d8dee9">    </tspan><tspan fill="#7c8596">EMAIL            :</tspan><tspan fill="#d8dee9"> budi-invalid-email</tspan></text>
+  <text x="22" y="435.5" xml:space="preserve"><tspan fill="#d8dee9">    </tspan><tspan fill="#7c8596">STATUS           :</tspan><tspan fill="#d8dee9"> OPEN</tspan></text>
+  <text x="22" y="474.5" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">Baris ke-3</tspan></text>
+  <text x="22" y="494.0" xml:space="preserve"><tspan fill="#d8dee9">    </tspan><tspan fill="#7c8596">ID_TX            :</tspan><tspan fill="#d8dee9"> TX002</tspan></text>
+  <text x="22" y="513.5" xml:space="preserve"><tspan fill="#d8dee9">    </tspan><tspan fill="#7c8596">NO_REK           :</tspan><tspan fill="#d8dee9"> 0012345680</tspan></text>
+  <text x="22" y="533.0" xml:space="preserve"><tspan fill="#d8dee9">    </tspan><tspan fill="#7c8596">TANGGAL_ISO      :</tspan><tspan fill="#d8dee9"> 20260416</tspan></text>
+  <text x="22" y="552.5" xml:space="preserve"><tspan fill="#d8dee9">    </tspan><tspan fill="#7c8596">KODE_TX          :</tspan><tspan fill="#d8dee9"> XX</tspan></text>
+  <text x="22" y="572.0" xml:space="preserve"><tspan fill="#d8dee9">    </tspan><tspan fill="#7c8596">NOMINAL          :</tspan><tspan fill="#d8dee9"> ABC123</tspan></text>
+  <text x="22" y="591.5" xml:space="preserve"><tspan fill="#d8dee9">    </tspan><tspan fill="#7c8596">EMAIL            :</tspan><tspan fill="#d8dee9"> citra@example.com</tspan></text>
+  <text x="22" y="611.0" xml:space="preserve"><tspan fill="#d8dee9">    </tspan><tspan fill="#7c8596">STATUS           :</tspan><tspan fill="#d8dee9"> CLOSE</tspan></text>
+  </g>
+</svg>

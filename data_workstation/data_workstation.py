@@ -3,7 +3,7 @@
 """
 =============================================================================
   DATA PROCESSING WORKSTATION - ALL-IN-ONE CLI UTILITY SUITE (v2.0)
-  Copyright (c) Hendrawan CBS 2026. All rights reserved.
+  Copyright (c) Hendrawan 2026. All rights reserved.
 =============================================================================
   Fitur Utama:
     [1] Universal File Splitter         [6] Data Searcher & Detail Finder
@@ -47,7 +47,7 @@ except ImportError:
 
 APP_NAME = "DATA PROCESSING WORKSTATION"
 APP_VERSION = "v2.0"
-COPYRIGHT_TEXT = "Copyright (c) Hendrawan CBS 2026"
+COPYRIGHT_TEXT = "Copyright (c) Hendrawan 2026"
 CONFIG_MASTER_FILENAME = "config_master.xlsx"
 LOCK_MAGIC_HEADER = b"DPWLOCK1"  # 8-byte signature anti double-encryption
 

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="483" viewBox="0 0 720 483" role="img" aria-label="DataWorkstation.exe — Modul 9: Fixed-Width Builder (CONCAT)">
+  <defs>
+    <style>
+      .term-text {
+        font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", "Consolas", "DejaVu Sans Mono", monospace;
+        font-size: 13px;
+      }
+      .title-text {
+        font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+        font-size: 12px;
+        font-weight: 600;
+        fill: #9aa5b8;
+      }
+    </style>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#141923"/>
+      <stop offset="100%" stop-color="#0d1117"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="720" height="483" rx="12" ry="12" fill="url(#bg)" stroke="#2b3342" stroke-width="1"/>
+  <path d="M 0 12 Q 0 0 12 0 L 708 0 Q 720 0 720 12 L 720 38 L 0 38 Z" fill="#1b2230"/>
+  <line x1="0" y1="38" x2="720" y2="38" stroke="#2b3342" stroke-width="1"/>
+  <circle cx="20" cy="19" r="5.5" fill="#ff5f56"/>
+  <circle cx="38" cy="19" r="5.5" fill="#ffbd2e"/>
+  <circle cx="56" cy="19" r="5.5" fill="#27c93f"/>
+  <text x="360.0" y="23" text-anchor="middle" class="title-text">DataWorkstation.exe — Modul 9: Fixed-Width Builder (CONCAT)</text>
+  <g class="term-text">
+  <text x="22" y="65.0" xml:space="preserve"><tspan fill="#22b8cf">╭──────────────────────────────────────────────────────────────────────────╮</tspan></text>
+  <text x="22" y="84.5" xml:space="preserve"><tspan fill="#22b8cf">│</tspan><tspan fill="#d8dee9">          </tspan><tspan fill="#f1f3f5" font-weight="700"> MODUL 9: ADVANCED FIXED-WIDTH TEXT BUILDER (CONCAT) </tspan><tspan fill="#d8dee9">           </tspan><tspan fill="#22b8cf">│</tspan></text>
+  <text x="22" y="104.0" xml:space="preserve"><tspan fill="#22b8cf">│</tspan><tspan fill="#d8dee9">           </tspan><tspan fill="#d8dee9" opacity="0.72"> Config: config_master.xlsx | Template Tersedia: 1 </tspan><tspan fill="#d8dee9">            </tspan><tspan fill="#22b8cf">│</tspan></text>
+  <text x="22" y="123.5" xml:space="preserve"><tspan fill="#22b8cf">╰──────────────────────────────────────────────────────────────────────────╯</tspan></text>
+  <text x="22" y="143.0" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#7c8596">Workstation › Modul 9: Fixed-Width Builder</tspan></text>
+  <text x="22" y="162.5" xml:space="preserve"><tspan fill="#7c8596">────────────────────────────────────────────────────────────────────────────</tspan></text>
+  <text x="22" y="201.5" xml:space="preserve"><tspan fill="#22b8cf" font-weight="700">• METODE PEMETAAN KOLOM SUMBER</tspan></text>
+  <text x="22" y="221.0" xml:space="preserve"><tspan fill="#7c8596">────────────────────────────────────────</tspan></text>
+  <text x="22" y="240.5" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">[1]</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#f1f3f5">Manual Satu per Satu  </tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">Pilih kolom sumber untuk tiap field target</tspan></text>
+  <text x="22" y="260.0" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">[2]</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#f1f3f5">Input Daftar Koma     </tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">Contoh: 2, 3, 4 (gunakan &#x27;-&#x27; untuk kosong/spasi)</tspan></text>
+  <text x="22" y="279.5" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">[3]</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#f1f3f5">Skip / Anulir Kolom   </tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">Gunakan sisa kolom secara otomatis</tspan></text>
+  <text x="22" y="299.0" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#22b8cf" font-weight="700">[4]</tspan><tspan fill="#d8dee9">  </tspan><tspan fill="#f1f3f5">Otomatis Sesuai Urutan</tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">Urutan kolom 1..N sesuai file sumber</tspan></text>
+  <text x="22" y="338.0" xml:space="preserve"><tspan fill="#22b8cf" font-weight="700">• HASIL PENGGABUNGAN &amp; RIGHT-PADDING (28 char/baris)</tspan></text>
+  <text x="22" y="357.5" xml:space="preserve"><tspan fill="#7c8596">──────────────────────────────────────────────────────────</tspan></text>
+  <text x="22" y="377.0" xml:space="preserve"><tspan fill="#d8dee9">  Baris 1: </tspan><tspan fill="#51cf66">|0012345678CR 1500000        |</tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">(28 char)</tspan></text>
+  <text x="22" y="396.5" xml:space="preserve"><tspan fill="#d8dee9">  Baris 2: </tspan><tspan fill="#51cf66">|98765     DR 25000          |</tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">(28 char)</tspan></text>
+  <text x="22" y="416.0" xml:space="preserve"><tspan fill="#d8dee9">  Baris 3: </tspan><tspan fill="#51cf66">|0012345680CR                |</tspan><tspan fill="#d8dee9"> </tspan><tspan fill="#7c8596">(28 char)</tspan></text>
+  <text x="22" y="455.0" xml:space="preserve"><tspan fill="#d8dee9">  </tspan><tspan fill="#51cf66">[OK]</tspan><tspan fill="#d8dee9">   Berhasil membangun 3 baris (28 char/baris) -&gt; output_concat.txt</tspan></text>
+  </g>
+</svg>
