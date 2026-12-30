@@ -169,7 +169,8 @@ class UI:
     @classmethod
     def menu_item(cls, key: str, label: str, desc: str = "", accent: Optional[str] = None) -> None:
         col = accent or cls.CYAN
-        key_badge = f"{col}{cls.BOLD}[{key}]{cls.RESET}"
+        badge_raw = f"[{key}]".ljust(4)
+        key_badge = f"{col}{cls.BOLD}{badge_raw}{cls.RESET}"
         if desc:
             print(f"  {key_badge}  {cls.WHITE}{label.ljust(22)}{cls.RESET} {cls.GRAY}{desc}{cls.RESET}")
         else:
