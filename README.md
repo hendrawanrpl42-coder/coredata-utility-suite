@@ -2,7 +2,7 @@
 
 # Data Processing Workstation
 
-**Satu aplikasi ringan untuk beresin kerjaan Excel, CSV, TXT, *fixed-width*, sampai enkripsi file — tanpa rumus ribet, tanpa Excel hang.**
+**Olah, audit, bersihkan, pecah, gabung, konversi, dan enkripsi file Excel / CSV / TXT / *fixed-width* TANPA perlu membuka dokumennya — cepat, presisi, tanpa Excel hang.**
 
 ![Gratis Full Akses](https://img.shields.io/badge/Gratis%20100%25-Full%20Akses-2ea44f?style=for-the-badge)
 ![Windows EXE](https://img.shields.io/badge/Windows%20x64-Portable%20.exe-0969da?style=for-the-badge&logo=windows&logoColor=white)
@@ -11,7 +11,7 @@
 
 **Gratis selamanya • Tanpa akun • Tanpa langganan • Tanpa batas baris • Data tetap 100% di komputer Anda**
 
-[Download EXE](#download) · [Kenapa Pakai Ini?](#kenapa-pakai-ini) · [10 Modul & Contoh Kasus](#10-modul--contoh-kasus-nyata) · [Install Python](#instalasi-manual-python)
+[Download EXE](#download) · [Kenapa Pakai Ini?](#kenapa-pakai-ini) · [Unggulan: Modul 3 Validator](#3-data-validator-unggulan--kasus-audit-data-lintas-sheet-tanpa-buka-excel) · [10 Modul & Kasus Nyata](#10-modul--contoh-kasus-nyata) · [Install Python](#instalasi-manual-python)
 
 </div>
 
@@ -42,12 +42,16 @@ Tidak ada versi Pro, tidak ada masa *trial*, tidak ada *watermark*, dan tidak ad
 
 ## Kenapa Pakai Ini?
 
-- **Kerja 10x lebih cepat** — pecah file 25.000+ baris, gabungkan puluhan laporan 1 folder, atau cari 1 kode transaksi dalam hitungan detik tanpa menunggu Excel loading.
+- **Olah file TANPA perlu membuka dokumennya** — cukup *drag-and-drop* file `.xlsx`, `.csv`, `.txt`, `.dat`, atau `.prn` ke terminal, lalu proses langsung berjalan di belakang layar.
+  - Tidak perlu menunggu Excel loading berlama-lama atau mengalami *Not Responding* saat file berukuran puluhan/ratusan MB.
+  - **Bebas drama auto-format Excel** — angka panjang seperti NIK/no. rekening (`0012345678`) tidak terpotong angka nol di depannya dan tidak berubah jadi `1.23E+15`, yang sering terjadi jika file CSV/TXT dibuka langsung di Excel.
+  - **File asli selalu aman** — hasil olahan otomatis disimpan ke file baru bertimestamp, tidak merusak dokumen sumber Anda.
+- **Kerja 10x lebih cepat** — pecah file 25.000+ baris, gabungkan puluhan laporan 1 folder, audit ribuan baris lintas sheet, atau cari 1 kode transaksi dalam hitungan detik.
 - **100% Offline & aman** — tidak ada upload ke internet atau cloud. Cocok buat data keuangan, penggajian, nasabah, dan dokumen internal.
 - **Serba bisa dalam 1 jendela** — 10 utilitas praktis (split, merge, audit validasi, convert, profiling, search, clean spasi, *fixed-width* `MID`/`CONCAT`, dan enkripsi AES).
 - **Presisi untuk data *legacy* & perbankan** — spasi awal pada log *fixed-width* tidak terpotong, plus validasi tanggal `ISO (YYYYMMDD)` dan `AS/400 Julian (CYYMMDD)`.
 - **Anti gagal simpan** — kalau file target kebetulan masih kebuka di Excel, program otomatis menunggu sampai 60 detik alih-alih langsung error.
-- **Ramah pemula** — cukup seret (*drag-and-drop*) file langsung ke terminal, tampilannya bersih, berwarna, dan dilengkapi tabel serta progress bar.
+- **Ramah pemula** — tampilan bersih, berwarna, dilengkapi tabel, progress bar, dan tidak perlu menulis rumus Excel atau script sendiri.
 
 ---
 
@@ -79,10 +83,31 @@ Semua tampilan di bawah ini adalah hasil jalan asli dari **Data Processing Works
 
 ---
 
-### 3. Data Validator — *Kasus: audit data sebelum masuk database*
-> **Skenario:** File `sample_transaksi.csv` mau diimpor ke sistem, tetapi dicurigai ada `ID_TX` dobel, tanggal kabisat palsu (`20260229`), nominal berisi huruf (`ABC123`), email salah format, dan kode transaksi `XX` di luar `CR`/`DR`.
->
-> **Hasil:** Modul 3 mengecek lintas sheet dengan **8 jenis aturan** (*Unique* single/multi-kolom, *Required*, *Numeric*, *Length* exact/max/min, *Date* ISO/AS400, *Regex*, *IF-THEN*, dan *Enum/LOV* dari input manual atau file referensi). Bisa langsung tampil di layar, disimpan ke `.txt`, atau dipisah otomatis menjadi `_lolos.xlsx` dan `_error_log.xlsx`.
+### 3. Data Validator (Unggulan) — *Kasus: audit data lintas sheet tanpa buka Excel*
+
+Modul 3 adalah **fitur paling kuat** di workstation ini — menggantikan puluhan rumus `COUNTIF`, `VLOOKUP`, `IF`, `LEN`, `ISNUMBER`, dan filter manual hanya lewat menu interaktif **tanpa perlu membuka dokumen Excel/CSV-nya**.
+
+> **Skenario:** File `sample_transaksi.csv` (atau workbook Excel berisi banyak sheet) mau diimpor ke database/sistem inti, tetapi dicurigai ada `ID_TX` dobel, tanggal kabisat palsu (`20260229`), nominal berisi huruf (`ABC123`), email salah format, dan kode transaksi `XX` di luar `CR`/`DR`.
+
+#### Kenapa Modul 3 Sangat Berguna?
+- **Audit Lintas Sheet Sekaligus:** Atur aturan berbeda untuk Sheet 1, Sheet 2, dst., lalu pindai semuanya sekaligus dalam sekali jalan.
+- **Review & Reset Sebelum Eksekusi:** Cek ringkasan seluruh aturan aktif (`[9]`) atau reset aturan per sheet (`[R]`) sebelum mulai scan.
+- **3 Mode Output Fleksibel:**
+  1. **Terminal Report Only** — cek cepat langsung di layar.
+  2. **Terminal + File `.txt`** — simpan ringkasan audit siap lampirkan ke email atau laporan QA.
+  3. **Pisah Otomatis ke 2 File Excel (`_lolos.xlsx` & `_error_log.xlsx`)** — data bersih langsung siap dipakai, sementara semua baris bermasalah dipisahkan lengkap dengan **nomor baris & alasan error per kolom** (otomatis dibuatkan sheet error terpisah jika multi-sheet!).
+
+#### 8 Mesin Validasi di Modul 3
+| No | Aturan | Kegunaan & Contoh Kasus Nyata |
+| :-: | :--- | :--- |
+| **1** | **Unique (Single & Multi-Kolom)** | Cek duplikasi pada 1 kolom (`ID_TX`, `NO_REK`) **atau kombinasi beberapa kolom sekaligus** (`KODE_CABANG + NO_REF`). Otomatis melacak seluruh nomor baris yang kembar. |
+| **2** | **Required** | Pastikan kolom wajib tidak boleh kosong — termasuk mendeteksi baris CSV yang terpotong/pendek. |
+| **3** | **Numeric** | Tangkap huruf/simbol yang menyelinap di kolom angka atau nominal (misal `"ABC123"`). |
+| **4** | **Length (`Exact` / `Max` / `Min`)** | Cek jumlah digit pas — misal NIK harus tepat `16` digit, No. Rekening tepat `10` digit, atau batas maksimal/minimal karakter. |
+| **5** | **Date (`ISO` & `AS/400 Julian`)** | Validasi **tanggal kalender asli** untuk `YYYYMMDD` dan `CYYMMDD` (`0`=19xx, `1`=20xx). Tanggal mustahil seperti `20260229` langsung tertangkap. |
+| **6** | **Regex Pattern (Preset + Custom)** | 5 preset siap pakai (**Email**, **No. Telepon 10–14 digit**, **Alphanumeric Kapital**, **Huruf a-z / A-Z / campuran**, **Nama/Spasi**) plus **Custom Regex** dengan pengecekan sintaks otomatis. |
+| **7** | **Aturan Bersyarat (`IF-THEN`)** | Cek logika bisnis antar kolom — contoh: *"JIKA `STATUS = OPEN`, MAKA `NOMINAL` harus angka"*, atau *"JIKA `KODE_CABANG` terisi, MAKA `NO_REF` wajib terisi"*, atau *"harus sama dengan nilai tertentu"*. |
+| **8** | **Enum / LOV (Single & Multi-Kolom)** | Pengganti `VLOOKUP` otomatis! Cocokkan 1 kolom (`KODE_TX` harus `CR`/`DR`) **atau kombinasi beberapa kolom** terhadap daftar ketik manual maupun langsung mengambil referensi dari file Excel/CSV/TXT eksternal. |
 
 ![Modul 3 Data Validator](docs/screenshots/mod-03-validator.svg)
 
