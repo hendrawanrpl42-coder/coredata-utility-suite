@@ -185,6 +185,113 @@ class TestWorkstationEngine(unittest.TestCase):
         with self.assertRaises(eng.OperationCancelled):
             eng.split_file(src, None, 1, "CSV_MIN", self.dir, "x", cancel_event=ev)
 
+    def test_master_config_create_add_edit_delete(self) -> None:
+        import json
+
+        class FakeSheet:
+            def __init__(self, rows=None):
+                self.title = "Sheet"
+                self.rows = list(rows or [])
+
+            def append(self, row):
+                self.rows.append(list(row))
+
+            def iter_rows(self, min_row=1, values_only=True):
+                for r in self.rows[min_row - 1:]:
+                    yield tuple(r)
+
+        class FakeWorkbook:
+            def __init__(self, rows=None):
+                self.active = FakeSheet(rows)
+                self.sheetnames = ["Master_Group"]
+
+            def __getitem__(self, _name):
+                return self.active
+
+            def save(self, path):
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump({"title": self.active.title, "rows": self.active.rows}, f)
+
+            def close(self):
+                pass
+
+        class FakeOpenpyxl:
+            Workbook = FakeWorkbook
+
+            @staticmethod
+            def load_workbook(path, read_only=False, data_only=True):
+                with open(path, "r", encoding="utf-8") as f:
+                    payload = json.load(f)
+                wb = FakeWorkbook(payload["rows"])
+                wb.active.title = payload["title"]
+                return wb
+
+        cfg_path = os.path.join(self.dir, "config_master.xlsx")
+        with mock.patch.object(eng, "OPENPYXL_AVAILABLE", True), mock.patch.object(eng, "openpyxl", FakeOpenpyxl):
+            # Auto-create default template
+            groups = eng.load_master_config(cfg_path)
+            self.assertIn("LOG_TX_01", groups)
+            self.assertEqual(len(groups["LOG_TX_01"]["kolom_rules"]), 3)
+
+            # Add new template
+            groups["PAYROLL_01"] = {
+                "nama_group": "Payroll Harian",
+                "keterangan": "Template uji",
+                "kolom_rules": [
+                    {"urutan": 1, "kolom": "NIK", "length": "16"},
+                    {"urutan": 2, "kolom": "GAJI", "length": 12},
+                ],
+            }
+            saved_path = eng.save_master_config(groups, cfg_path)
+            self.assertEqual(saved_path, os.path.abspath(cfg_path))
+
+            # Reload and verify persistence
+            reloaded = eng.load_master_config(cfg_path)
+            self.assertIn("PAYROLL_01", reloaded)
+            self.assertEqual(reloaded["PAYROLL_01"]["kolom_rules"][0], {"urutan": 1, "kolom": "NIK", "length": 16})
+
+            # Edit & delete
+            reloaded["PAYROLL_01"]["nama_group"] = "Payroll Rev2"
+            reloaded.pop("LOG_TX_01")
+            eng.save_master_config(reloaded, cfg_path)
+            final = eng.load_master_config(cfg_path)
+            self.assertNotIn("LOG_TX_01", final)
+            self.assertEqual(final["PAYROLL_01"]["nama_group"], "Payroll Rev2")
+
+    def test_validator_templates_roundtrip_and_export_import(self) -> None:
+        rules = eng.empty_sheet_rules()
+        rules["unique_cols"] = ["ID"]
+        rules["composite_unique_rules"] = [["CAB", "REF"]]
+        rules["required_cols"] = ["REF"]
+        rules["numeric_cols"] = ["NOMINAL"]
+        rules["length_rules"] = {"NIK": {"mode": "exact", "val": 16}}
+        rules["date_rules"] = {"TGL": "iso"}
+        rules["regex_rules"] = {"EMAIL": {"pattern": r"^[\w\.-]+@[\w\.-]+\.\w+$", "desc": "Email"}}
+        rules["if_then_rules"] = [{
+            "cond_col": "STATUS", "trigger_mode": "equals", "cond_val": "OPEN",
+            "target_col": "NOMINAL", "action_mode": "harus_angka", "target_val": "",
+        }]
+        rules["enum_rules"] = [
+            {"is_multi": False, "col_names": ["KODE"], "col_name": "KODE", "allowed_set": {"CR", "DR"}},
+            {"is_multi": True, "col_names": ["CAB", "KODE"], "col_name": "Kombinasi [CAB, KODE]", "allowed_set": {("01", "CR"), ("02", "DR")}},
+        ]
+
+        store_path = os.path.join(self.dir, "validator_templates.json")
+        eng.save_validator_templates({"Audit Harian": {"saved_at": "20261231", "rules": {"Sheet1": rules}}}, store_path)
+        loaded = eng.load_validator_templates(store_path)
+        self.assertIn("Audit Harian", loaded)
+        s1 = loaded["Audit Harian"]["rules"]["Sheet1"]
+        self.assertEqual(eng.count_validator_rules({"Sheet1": s1}), 10)
+        self.assertEqual(s1["enum_rules"][0]["allowed_set"], {"CR", "DR"})
+        self.assertEqual(s1["enum_rules"][1]["allowed_set"], {("01", "CR"), ("02", "DR")})
+
+        # Export & import standalone JSON file
+        exp_path = os.path.join(self.dir, "shared_audit.json")
+        eng.export_validator_template_file(exp_path, "Template Shared", {"Sheet1": s1})
+        imp_name, imp_rules = eng.import_validator_template_file(exp_path)
+        self.assertEqual(imp_name, "Template Shared")
+        self.assertEqual(imp_rules["Sheet1"]["enum_rules"][1]["allowed_set"], {("01", "CR"), ("02", "DR")})
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

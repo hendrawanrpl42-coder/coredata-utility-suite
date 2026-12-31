@@ -180,14 +180,16 @@ def launch_gui() -> int:
             group_id: str = "",
             ginfo: Optional[Dict[str, Any]] = None,
             edit_mode: bool = False,
+            existing_ids: Optional[List[str]] = None,
         ):
             super().__init__(parent)
             self.title(title)
             self.configure(bg=BG)
-            self.geometry("600x500")
-            self.minsize(520, 420)
+            self.geometry("680x560")
+            self.minsize(580, 480)
             self.transient(parent)
-            self.grab_set()
+            self.edit_mode = edit_mode
+            self.existing_ids = {str(x).strip().upper() for x in (existing_ids or [])}
             self.result: Optional[Tuple[str, Dict[str, Any]]] = None
 
             self.gid_var = tk.StringVar(value=group_id)
@@ -200,16 +202,25 @@ def launch_gui() -> int:
             body = ttk.Frame(self, style="Main.TFrame", padding=16)
             body.pack(fill="both", expand=True)
 
+            # Pin bar tombol Simpan / Batal DI BAWAH terlebih dahulu agar tidak pernah terpotong
+            btns = ttk.Frame(body, style="Main.TFrame")
+            btns.pack(side="bottom", fill="x", pady=(12, 0))
+            self.total_len_var = tk.StringVar(value="Total panjang: 0 karakter")
+            ttk.Label(btns, textvariable=self.total_len_var, style="MainMuted.TLabel").pack(side="left")
+            ttk.Button(btns, text="Batal", command=self.destroy).pack(side="right", padx=(6, 0))
+            ttk.Button(btns, text="Simpan Template", style="Accent.TButton", command=self._save).pack(side="right")
+
             form = ttk.Frame(body, style="Card.TFrame", padding=12)
             form.pack(fill="x", pady=(0, 10))
             form.columnconfigure(1, weight=1)
 
-            ttk.Label(form, text="Group ID", style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=4, padx=(0, 8))
+            ttk.Label(form, text="Group ID *", style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=4, padx=(0, 8))
             gid_entry = ttk.Entry(form, textvariable=self.gid_var, state="disabled" if edit_mode else "normal")
             gid_entry.grid(row=0, column=1, sticky="ew", pady=4)
 
-            ttk.Label(form, text="Nama Group", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4, padx=(0, 8))
-            ttk.Entry(form, textvariable=self.name_var).grid(row=1, column=1, sticky="ew", pady=4)
+            ttk.Label(form, text="Nama Group *", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4, padx=(0, 8))
+            name_entry = ttk.Entry(form, textvariable=self.name_var)
+            name_entry.grid(row=1, column=1, sticky="ew", pady=4)
 
             ttk.Label(form, text="Keterangan", style="Card.TLabel").grid(row=2, column=0, sticky="w", pady=4, padx=(0, 8))
             ttk.Entry(form, textvariable=self.desc_var).grid(row=2, column=1, sticky="ew", pady=4)
@@ -219,56 +230,83 @@ def launch_gui() -> int:
             rcard.pack(fill="both", expand=True)
             ttk.Label(rcard, text="Daftar Potongan Kolom (Urut Sesuai Posisi Karakter)", style="Section.TLabel").pack(anchor="w", pady=(0, 6))
 
+            add_bar = ttk.Frame(rcard, style="Card.TFrame")
+            add_bar.pack(side="bottom", fill="x", pady=(8, 0))
+            add_bar.columnconfigure(1, weight=1)
+
+            self.col_name_var = tk.StringVar()
+            self.col_len_var = tk.StringVar(value="10")
+            ttk.Label(add_bar, text="Nama Kolom:", style="Card.TLabel").grid(row=0, column=0, sticky="w", padx=(0, 6), pady=2)
+            col_entry = ttk.Entry(add_bar, textvariable=self.col_name_var)
+            col_entry.grid(row=0, column=1, sticky="ew", padx=(0, 10), pady=2)
+            ttk.Label(add_bar, text="Panjang:", style="Card.TLabel").grid(row=0, column=2, sticky="w", padx=(0, 6), pady=2)
+            len_entry = ttk.Entry(add_bar, textvariable=self.col_len_var, width=8)
+            len_entry.grid(row=0, column=3, sticky="w", padx=(0, 8), pady=2)
+            ttk.Button(add_bar, text="+ Tambah", style="Accent.TButton", command=self._add_rule).grid(row=0, column=4, sticky="e", pady=2)
+
+            act_bar = ttk.Frame(rcard, style="Card.TFrame")
+            act_bar.pack(side="bottom", fill="x", pady=(6, 0))
+            ttk.Label(act_bar, text="Tips: Tekan Enter di kolom panjang untuk tambah cepat.", style="CardMuted.TLabel").pack(side="left")
+            ttk.Button(act_bar, text="Hapus Dipilih", command=self._del_rule).pack(side="right")
+
+            tree_wrap = ttk.Frame(rcard, style="Card.TFrame")
+            tree_wrap.pack(fill="both", expand=True)
             cols = ("urutan", "kolom", "length")
-            self.tree = ttk.Treeview(rcard, columns=cols, show="headings", height=8)
+            self.tree = ttk.Treeview(tree_wrap, columns=cols, show="headings", height=6)
             self.tree.heading("urutan", text="Urutan")
             self.tree.heading("kolom", text="Nama Kolom")
             self.tree.heading("length", text="Panjang")
             self.tree.column("urutan", width=70, anchor="center")
-            self.tree.column("kolom", width=280, anchor="w")
+            self.tree.column("kolom", width=320, anchor="w")
             self.tree.column("length", width=90, anchor="center")
-            self.tree.pack(fill="both", expand=True, pady=(0, 8))
+            sb = ttk.Scrollbar(tree_wrap, orient="vertical", command=self.tree.yview)
+            self.tree.configure(yscrollcommand=sb.set)
+            self.tree.pack(side="left", fill="both", expand=True)
+            sb.pack(side="right", fill="y")
 
-            add_bar = ttk.Frame(rcard, style="Card.TFrame")
-            add_bar.pack(fill="x", pady=(0, 4))
-            self.col_name_var = tk.StringVar()
-            self.col_len_var = tk.StringVar(value="10")
-            ttk.Label(add_bar, text="Kolom:", style="Card.TLabel").pack(side="left")
-            ttk.Entry(add_bar, textvariable=self.col_name_var, width=22).pack(side="left", padx=(4, 10))
-            ttk.Label(add_bar, text="Panjang:", style="Card.TLabel").pack(side="left")
-            ttk.Entry(add_bar, textvariable=self.col_len_var, width=7).pack(side="left", padx=(4, 10))
-            ttk.Button(add_bar, text="+ Tambah", style="Accent.TButton", command=self._add_rule).pack(side="left", padx=2)
-            ttk.Button(add_bar, text="Hapus Dipilih", command=self._del_rule).pack(side="left", padx=4)
-
-            btns = ttk.Frame(body, style="Main.TFrame")
-            btns.pack(fill="x", pady=(12, 0))
-            ttk.Button(btns, text="Batal", command=self.destroy).pack(side="right", padx=(6, 0))
-            ttk.Button(btns, text="Simpan Template", style="Accent.TButton", command=self._save).pack(side="right")
+            col_entry.bind("<Return>", lambda _e: self._add_rule())
+            len_entry.bind("<Return>", lambda _e: self._add_rule())
+            self.bind("<Escape>", lambda _e: self.destroy())
 
             self._refresh_tree()
+            # Posisikan di tengah jendela utama & aktifkan modal grab setelah semua widget selesai
+            self.update_idletasks()
+            try:
+                px = parent.winfo_rootx() + max(0, (parent.winfo_width() - self.winfo_width()) // 2)
+                py = parent.winfo_rooty() + max(0, (parent.winfo_height() - self.winfo_height()) // 2)
+                self.geometry(f"+{px}+{py}")
+            except tk.TclError:
+                pass
+            self.lift()
+            self.grab_set()
+            (name_entry if edit_mode else gid_entry).focus_set()
 
         def _refresh_tree(self) -> None:
             for item in self.tree.get_children():
                 self.tree.delete(item)
+            total = 0
             for idx, r in enumerate(self.rules, 1):
                 r["urutan"] = idx
+                total += int(r["length"])
                 self.tree.insert("", "end", values=(idx, r["kolom"], r["length"]))
+            self.total_len_var.set(f"Total panjang: {total} karakter ({len(self.rules)} kolom)")
 
-        def _add_rule(self) -> None:
+        def _add_rule(self) -> bool:
             name = self.col_name_var.get().strip()
             if not name:
                 messagebox.showwarning("Input Kurang", "Nama kolom tidak boleh kosong.", parent=self)
-                return
+                return False
             try:
                 length = int(self.col_len_var.get().strip())
                 if length <= 0:
                     raise ValueError
             except ValueError:
                 messagebox.showwarning("Input Salah", "Panjang karakter harus angka bulat > 0.", parent=self)
-                return
+                return False
             self.rules.append({"urutan": len(self.rules) + 1, "kolom": name, "length": length})
             self.col_name_var.set("")
             self._refresh_tree()
+            return True
 
         def _del_rule(self) -> None:
             sel = self.tree.selection()
@@ -285,17 +323,72 @@ def launch_gui() -> int:
             if not gid or not gname:
                 messagebox.showwarning("Input Kurang", "Group ID dan Nama Group wajib diisi.", parent=self)
                 return
+            if not self.edit_mode and gid in self.existing_ids:
+                messagebox.showwarning("Group ID Sudah Ada", f"Group ID '{gid}' sudah terdaftar. Gunakan ID lain atau klik Edit.", parent=self)
+                return
+            # Jika pengguna sudah mengetik nama kolom tapi lupa klik "+ Tambah", otomatis tambahkan
+            if self.col_name_var.get().strip():
+                if not self._add_rule():
+                    return
             if not self.rules:
-                messagebox.showwarning("Input Kurang", "Tambahkan minimal 1 aturan kolom.", parent=self)
+                messagebox.showwarning("Input Kurang", "Tambahkan minimal 1 aturan kolom terlebih dahulu.", parent=self)
                 return
             self.result = (
                 gid,
                 {
                     "nama_group": gname,
                     "keterangan": self.desc_var.get().strip(),
-                    "kolom_rules": self.rules,
+                    "kolom_rules": [dict(r) for r in self.rules],
                 },
             )
+            self.destroy()
+
+    class TemplateNameDialog(tk.Toplevel):
+        """Modal ringan bertema gelap untuk memberi nama template aturan Modul 3."""
+
+        def __init__(self, parent: tk.Widget, title: str, initial: str = ""):
+            super().__init__(parent)
+            self.title(title)
+            self.configure(bg=BG)
+            self.geometry("420x160")
+            self.resizable(False, False)
+            self.transient(parent)
+            self.result: Optional[str] = None
+            self.name_var = tk.StringVar(value=initial)
+
+            body = ttk.Frame(self, style="Main.TFrame", padding=16)
+            body.pack(fill="both", expand=True)
+
+            btns = ttk.Frame(body, style="Main.TFrame")
+            btns.pack(side="bottom", fill="x", pady=(12, 0))
+            ttk.Button(btns, text="Batal", command=self.destroy).pack(side="right", padx=(6, 0))
+            ttk.Button(btns, text="Simpan", style="Accent.TButton", command=self._submit).pack(side="right")
+
+            card = ttk.Frame(body, style="Card.TFrame", padding=12)
+            card.pack(fill="both", expand=True)
+            ttk.Label(card, text="Nama Template Validasi:", style="Card.TLabel").pack(anchor="w", pady=(0, 6))
+            ent = ttk.Entry(card, textvariable=self.name_var)
+            ent.pack(fill="x")
+            ent.bind("<Return>", lambda _e: self._submit())
+            self.bind("<Escape>", lambda _e: self.destroy())
+
+            self.update_idletasks()
+            try:
+                px = parent.winfo_rootx() + max(0, (parent.winfo_width() - self.winfo_width()) // 2)
+                py = parent.winfo_rooty() + max(0, (parent.winfo_height() - self.winfo_height()) // 2)
+                self.geometry(f"+{px}+{py}")
+            except tk.TclError:
+                pass
+            self.lift()
+            self.grab_set()
+            ent.focus_set()
+
+        def _submit(self) -> None:
+            name = self.name_var.get().strip()
+            if not name:
+                messagebox.showwarning("Nama Kosong", "Masukkan nama template terlebih dahulu.", parent=self)
+                return
+            self.result = name
             self.destroy()
 
     class DataWorkstationGUI:
@@ -315,11 +408,13 @@ def launch_gui() -> int:
             self.last_output_dir: str = os.getcwd()
             self.is_busy = False
 
-            # State modul 3 (rules per sheet)
+            # State modul 3 (rules per sheet + template tersimpan)
             self.m3_sheets: Dict[str, List[str]] = {}
             self.m3_rules: Dict[str, Dict[str, Any]] = {}
             self.m3_ref_sheets: Dict[str, List[str]] = {}
             self.m3_last_result: Optional[Dict[str, Any]] = None
+            self.m3_templates: Dict[str, Dict[str, Any]] = {}
+            self.m3_templates_path: str = eng.get_default_config_path(eng.VALIDATOR_TEMPLATES_FILENAME)
 
             # State modul 5 & 6 untuk ekspor
             self.m5_last_result: Optional[Dict[str, Any]] = None
@@ -327,6 +422,8 @@ def launch_gui() -> int:
 
             # State modul 8 & 9 (template config_master.xlsx)
             self.master_config: Dict[str, Dict[str, Any]] = {}
+            self.active_config_path: str = eng.get_default_config_path()
+            self.template_sync_callbacks: List[Callable[[], None]] = []
 
             self._configure_styles()
             self._build_shell()
@@ -1484,6 +1581,152 @@ def launch_gui() -> int:
             ttk.Button(r_btns, text="Hapus Aturan Dipilih", command=_del_selected_rule).pack(side="left", padx=(0, 6))
             ttk.Button(r_btns, text="Reset Sheet Aktif", style="Danger.TButton", command=_reset_sheet_rules).pack(side="left")
 
+            # Bar Template Konfigurasi Validasi (simpan/muat/hapus/ekspor/impor JSON)
+            tk.Frame(list_card, bg=BORDER, height=1).pack(fill="x", pady=(10, 8))
+            tpl_lbl = ttk.Label(list_card, text="Template Konfigurasi Validasi (biar tidak perlu atur ulang):", style="Section.TLabel")
+            tpl_lbl.pack(anchor="w", pady=(0, 4))
+
+            tpl_var = tk.StringVar()
+            tpl_bar = ttk.Frame(list_card, style="Card.TFrame")
+            tpl_bar.pack(fill="x")
+            tpl_cb = ttk.Combobox(tpl_bar, textvariable=tpl_var, state="readonly", width=28)
+            tpl_cb.pack(side="left", padx=(0, 6))
+
+            tpl_path_lbl = ttk.Label(list_card, text=f"File template: {self.m3_templates_path}", style="CardMuted.TLabel")
+            tpl_path_lbl.pack(anchor="w", pady=(4, 0))
+
+            def _refresh_m3_tpl_list() -> None:
+                try:
+                    self.m3_templates_path = eng.get_default_config_path(eng.VALIDATOR_TEMPLATES_FILENAME)
+                    self.m3_templates = eng.load_validator_templates(self.m3_templates_path)
+                    names = sorted(self.m3_templates.keys())
+                    tpl_cb["values"] = names
+                    if names and tpl_var.get() not in names:
+                        tpl_var.set(names[0])
+                    elif not names:
+                        tpl_var.set("")
+                    tpl_path_lbl.configure(text=f"File template: {self.m3_templates_path}")
+                except Exception as exc:
+                    messagebox.showerror("Gagal Memuat Template Validasi", f"Lokasi: {self.m3_templates_path}\n\nDetail: {exc}")
+
+            def _apply_rules_to_m3(loaded_rules: Dict[str, Dict[str, Any]], tpl_name: str) -> None:
+                cur_sheets = list(self.m3_sheets.keys())
+                # Jika template 1 sheet & file aktif juga 1 sheet dengan nama berbeda, tawarkan petakan otomatis
+                if len(loaded_rules) == 1 and len(cur_sheets) == 1:
+                    tpl_sn = next(iter(loaded_rules))
+                    cur_sn = cur_sheets[0]
+                    if tpl_sn != cur_sn:
+                        loaded_rules = {cur_sn: loaded_rules[tpl_sn]}
+                self.m3_rules = {sn: rd for sn, rd in loaded_rules.items()}
+                # Pastikan sheet aktif saat ini tetap ada di dict
+                for sn in cur_sheets:
+                    self.m3_rules.setdefault(sn, eng.empty_sheet_rules())
+                if loaded_rules and not cur_sheets:
+                    first_sn = next(iter(loaded_rules))
+                    active_sheet_var.set(first_sn)
+                _refresh_rules_tree()
+                cnt = eng.count_validator_rules(self.m3_rules)
+                self.status_var.set(f"Template validasi '{tpl_name}' dimuat ({cnt} aturan).")
+
+            def _save_m3_tpl() -> None:
+                if eng.count_validator_rules(self.m3_rules) == 0:
+                    messagebox.showwarning("Aturan Kosong", "Tambahkan minimal 1 aturan validasi sebelum menyimpan template.")
+                    return
+                dlg = TemplateNameDialog(self.root, "Simpan Template Validasi", initial=tpl_var.get())
+                self.root.wait_window(dlg)
+                if not dlg.result:
+                    return
+                tname = dlg.result
+                if tname in self.m3_templates:
+                    if not messagebox.askyesno("Timpa Template?", f"Template '{tname}' sudah ada. Perbarui dengan aturan saat ini?"):
+                        return
+                try:
+                    updated = dict(self.m3_templates)
+                    updated[tname] = {"saved_at": eng.get_unique_timestamp(), "rules": self.m3_rules}
+                    saved = eng.save_validator_templates(updated, self.m3_templates_path)
+                    self.m3_templates_path = saved
+                    self.m3_templates = eng.load_validator_templates(saved)
+                    tpl_cb["values"] = sorted(self.m3_templates.keys())
+                    tpl_var.set(tname)
+                    tpl_path_lbl.configure(text=f"File template: {self.m3_templates_path}")
+                    self.last_output_dir = os.path.dirname(saved)
+                    self.status_var.set(f"Template validasi '{tname}' disimpan.")
+                    messagebox.showinfo("Template Tersimpan", f"Template validasi '{tname}' berhasil disimpan!\n\nLokasi: {saved}")
+                except Exception as exc:
+                    messagebox.showerror("Gagal Menyimpan Template", f"Lokasi: {self.m3_templates_path}\n\nDetail: {exc}")
+
+            def _load_m3_tpl() -> None:
+                _refresh_m3_tpl_list()
+                tname = tpl_var.get()
+                if not tname or tname not in self.m3_templates:
+                    messagebox.showinfo("Pilih Template", "Belum ada template validasi yang dipilih.")
+                    return
+                raw_entry = self.m3_templates[tname]
+                # Deep copy via deserialize(serialize()) agar aman saat diedit
+                cloned = eng.deserialize_validator_rules(eng.serialize_validator_rules(raw_entry["rules"]))
+                _apply_rules_to_m3(cloned, tname)
+
+            def _del_m3_tpl() -> None:
+                tname = tpl_var.get()
+                if not tname or tname not in self.m3_templates:
+                    return
+                if not messagebox.askyesno("Hapus Template", f"Hapus template validasi '{tname}'?"):
+                    return
+                try:
+                    updated = dict(self.m3_templates)
+                    updated.pop(tname, None)
+                    eng.save_validator_templates(updated, self.m3_templates_path)
+                    _refresh_m3_tpl_list()
+                    self.status_var.set(f"Template validasi '{tname}' dihapus.")
+                except Exception as exc:
+                    messagebox.showerror("Gagal Menghapus Template", str(exc))
+
+            def _export_m3_tpl() -> None:
+                if eng.count_validator_rules(self.m3_rules) == 0:
+                    messagebox.showwarning("Aturan Kosong", "Tambahkan minimal 1 aturan validasi sebelum ekspor.")
+                    return
+                dest = filedialog.asksaveasfilename(
+                    title="Ekspor Template Validasi (.json)",
+                    defaultextension=".json",
+                    initialfile=f"{tpl_var.get() or 'template_validasi'}.json",
+                    filetypes=[("JSON Template", "*.json")],
+                )
+                if not dest:
+                    return
+                try:
+                    saved = eng.export_validator_template_file(dest, tpl_var.get() or "template_validasi", self.m3_rules)
+                    self.last_output_dir = os.path.dirname(saved)
+                    self.status_var.set(f"Template diekspor ke {os.path.basename(saved)}.")
+                    messagebox.showinfo("Ekspor Berhasil", f"Template berhasil diekspor ke:\n{saved}")
+                except Exception as exc:
+                    messagebox.showerror("Gagal Ekspor", str(exc))
+
+            def _import_m3_tpl() -> None:
+                src = filedialog.askopenfilename(
+                    title="Impor Template Validasi (.json)",
+                    filetypes=[("JSON Template", "*.json"), ("All Files", "*.*")],
+                )
+                if not src:
+                    return
+                try:
+                    tname, loaded_rules = eng.import_validator_template_file(src)
+                    updated = dict(self.m3_templates)
+                    updated[tname] = {"saved_at": eng.get_unique_timestamp(), "rules": loaded_rules}
+                    eng.save_validator_templates(updated, self.m3_templates_path)
+                    _refresh_m3_tpl_list()
+                    tpl_var.set(tname)
+                    _apply_rules_to_m3(loaded_rules, tname)
+                    messagebox.showinfo("Impor Berhasil", f"Template '{tname}' berhasil diimpor & dimuat!")
+                except Exception as exc:
+                    messagebox.showerror("Gagal Impor Template", str(exc))
+
+            ttk.Button(tpl_bar, text="Muat", command=_load_m3_tpl).pack(side="left", padx=2)
+            ttk.Button(tpl_bar, text="Simpan", style="Accent.TButton", command=_save_m3_tpl).pack(side="left", padx=2)
+            ttk.Button(tpl_bar, text="Hapus", style="Danger.TButton", command=_del_m3_tpl).pack(side="left", padx=2)
+            ttk.Button(tpl_bar, text="Ekspor .JSON", command=_export_m3_tpl).pack(side="left", padx=(8, 2))
+            ttk.Button(tpl_bar, text="Impor .JSON", command=_import_m3_tpl).pack(side="left", padx=2)
+            _refresh_m3_tpl_list()
+
             # Kartu 4: Output & Eksekusi
             run_card = self._make_card(page, "4. Mode Output & Jalankan Audit")
             om = ttk.Frame(run_card, style="Card.TFrame")
@@ -1995,73 +2238,145 @@ def launch_gui() -> int:
         # =====================================================================
         # HELPER TEMPLATE MANAGER (Dipakai Modul 8 & 9)
         # =====================================================================
-        def _load_templates_safe(self) -> Dict[str, Dict[str, Any]]:
+        def _load_templates_safe(self, show_error: bool = True) -> bool:
             if not eng.OPENPYXL_AVAILABLE:
-                messagebox.showerror("openpyxl Belum Terpasang", "Pasang openpyxl terlebih dahulu untuk memakai config_master.xlsx.")
-                return {}
+                if show_error:
+                    messagebox.showerror("openpyxl Belum Terpasang", "Pasang openpyxl terlebih dahulu untuk memakai config_master.xlsx.")
+                return False
             try:
-                self.master_config = eng.load_master_config()
+                self.active_config_path = eng.get_default_config_path()
+                self.master_config = eng.load_master_config(self.active_config_path, max_wait_seconds=3)
+                return True
             except Exception as exc:
-                messagebox.showerror("Gagal Memuat Template", str(exc))
-            return self.master_config
+                if show_error:
+                    messagebox.showerror(
+                        "Gagal Memuat Template",
+                        f"Tidak dapat membaca/membuat file konfigurasi:\n{self.active_config_path}\n\nDetail: {exc}",
+                    )
+                self.status_var.set(f"Gagal memuat template: {exc}")
+                return False
+
+        def _save_templates_safe(self, updated: Dict[str, Dict[str, Any]]) -> bool:
+            if not eng.OPENPYXL_AVAILABLE:
+                messagebox.showerror("openpyxl Belum Terpasang", "Pasang openpyxl terlebih dahulu untuk menyimpan config_master.xlsx.")
+                return False
+            try:
+                saved_path = eng.save_master_config(updated, self.active_config_path, max_wait_seconds=3)
+                self.active_config_path = saved_path
+                self.master_config = updated
+                return True
+            except PermissionError:
+                messagebox.showerror(
+                    "File Config Sedang Terkunci",
+                    f"Gagal menyimpan karena file sedang dibuka di Excel atau folder tidak bisa ditulis:\n{self.active_config_path}\n\n"
+                    "Tutup config_master.xlsx di Excel lalu coba simpan ulang.",
+                )
+                return False
+            except Exception as exc:
+                messagebox.showerror(
+                    "Gagal Menyimpan Template",
+                    f"Terjadi kesalahan saat menyimpan ke:\n{self.active_config_path}\n\nDetail: {exc}",
+                )
+                return False
+
+        def _notify_template_pickers(self) -> None:
+            for cb in self.template_sync_callbacks:
+                try:
+                    cb()
+                except Exception:
+                    pass
 
         def _build_template_picker(self, parent: tk.Widget, group_var: tk.StringVar, on_change: Optional[Callable[[], None]] = None) -> Callable[[], None]:
             bar = ttk.Frame(parent, style="Card.TFrame")
             bar.pack(fill="x", pady=(0, 6))
             ttk.Label(bar, text="Template:", style="Card.TLabel").pack(side="left", padx=(0, 6))
-            cb = ttk.Combobox(bar, textvariable=group_var, state="readonly", width=36)
+            cb = ttk.Combobox(bar, textvariable=group_var, state="readonly", width=34)
             cb.pack(side="left", padx=(0, 6))
 
-            def _refresh() -> None:
-                self._load_templates_safe()
+            def _apply_local() -> None:
                 gids = list(self.master_config.keys())
                 cb["values"] = gids
                 if gids and group_var.get() not in gids:
                     group_var.set(gids[0])
+                elif not gids:
+                    group_var.set("")
                 if on_change:
                     on_change()
 
+            def _refresh() -> None:
+                if self._load_templates_safe():
+                    self._notify_template_pickers()
+                    self.status_var.set(f"Template dimuat ({len(self.master_config)} group) dari {os.path.basename(self.active_config_path)}.")
+
             def _add() -> None:
-                self._load_templates_safe()
-                dlg = TemplateDialog(self.root, "Tambah Template Fixed-Width")
+                self._load_templates_safe(show_error=False)
+                dlg = TemplateDialog(
+                    self.root,
+                    "Tambah Template Fixed-Width",
+                    existing_ids=list(self.master_config.keys()),
+                )
                 self.root.wait_window(dlg)
                 if dlg.result:
                     gid, ginfo = dlg.result
-                    if gid in self.master_config:
-                        messagebox.showwarning("Sudah Ada", f"Group ID '{gid}' sudah terdaftar.")
-                        return
-                    self.master_config[gid] = ginfo
-                    eng.save_master_config(self.master_config)
-                    group_var.set(gid)
-                    _refresh()
+                    updated = dict(self.master_config)
+                    updated[gid] = ginfo
+                    if self._save_templates_safe(updated):
+                        group_var.set(gid)
+                        self._notify_template_pickers()
+                        self.last_output_dir = os.path.dirname(self.active_config_path)
+                        self.status_var.set(f"Template '{gid}' berhasil disimpan ke {self.active_config_path}.")
+                        messagebox.showinfo("Template Tersimpan", f"Template '{gid}' berhasil disimpan!\n\nLokasi: {self.active_config_path}")
 
             def _edit() -> None:
+                if not self.master_config:
+                    self._load_templates_safe(show_error=False)
                 gid = group_var.get()
                 if not gid or gid not in self.master_config:
+                    messagebox.showinfo("Pilih Template", "Klik 'Muat' lalu pilih template yang ingin diedit.")
                     return
-                dlg = TemplateDialog(self.root, f"Edit Template: {gid}", gid, self.master_config[gid], edit_mode=True)
+                dlg = TemplateDialog(
+                    self.root,
+                    f"Edit Template: {gid}",
+                    gid,
+                    self.master_config[gid],
+                    edit_mode=True,
+                )
                 self.root.wait_window(dlg)
                 if dlg.result:
                     _, ginfo = dlg.result
-                    self.master_config[gid] = ginfo
-                    eng.save_master_config(self.master_config)
-                    _refresh()
+                    updated = dict(self.master_config)
+                    updated[gid] = ginfo
+                    if self._save_templates_safe(updated):
+                        self._notify_template_pickers()
+                        self.last_output_dir = os.path.dirname(self.active_config_path)
+                        self.status_var.set(f"Perubahan template '{gid}' berhasil disimpan.")
+                        messagebox.showinfo("Template Diperbarui", f"Perubahan template '{gid}' berhasil disimpan!\n\nLokasi: {self.active_config_path}")
 
             def _delete() -> None:
                 gid = group_var.get()
                 if not gid or gid not in self.master_config:
                     return
                 if messagebox.askyesno("Hapus Template", f"Hapus template '{gid}' dari config_master.xlsx?"):
-                    self.master_config.pop(gid, None)
-                    eng.save_master_config(self.master_config)
-                    group_var.set("")
-                    _refresh()
+                    updated = dict(self.master_config)
+                    updated.pop(gid, None)
+                    if self._save_templates_safe(updated):
+                        group_var.set("")
+                        self._notify_template_pickers()
+                        self.status_var.set(f"Template '{gid}' dihapus dari config_master.xlsx.")
 
             cb.bind("<<ComboboxSelected>>", lambda _e: on_change() if on_change else None)
             ttk.Button(bar, text="Muat", command=_refresh).pack(side="left", padx=2)
             ttk.Button(bar, text="+ Baru", command=_add).pack(side="left", padx=2)
             ttk.Button(bar, text="Edit", command=_edit).pack(side="left", padx=2)
             ttk.Button(bar, text="Hapus", style="Danger.TButton", command=_delete).pack(side="left", padx=2)
+
+            path_lbl = ttk.Label(parent, text=f"File config: {self.active_config_path}", style="CardMuted.TLabel")
+            path_lbl.pack(anchor="w", pady=(0, 2))
+            self.template_sync_callbacks.append(lambda: (path_lbl.configure(text=f"File config: {self.active_config_path}"), _apply_local()))
+
+            if eng.OPENPYXL_AVAILABLE and not self.master_config:
+                self._load_templates_safe(show_error=False)
+            _apply_local()
             return _refresh
 
         # =====================================================================

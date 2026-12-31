@@ -20,8 +20,10 @@ import csv
 import datetime
 import glob
 import hashlib
+import json
 import os
 import re
+import sys
 import tempfile
 import threading
 import time
@@ -47,6 +49,7 @@ APP_NAME = "DATA PROCESSING WORKSTATION"
 APP_VERSION = "v2.0 GUI"
 COPYRIGHT_TEXT = "Copyright (c) Hendrawan 2026"
 CONFIG_MASTER_FILENAME = "config_master.xlsx"
+VALIDATOR_TEMPLATES_FILENAME = "validator_templates.json"
 LOCK_MAGIC_HEADER = b"DPWLOCK1"
 
 ProgressCB = Optional[Callable[[int, int, str], None]]
@@ -1121,11 +1124,68 @@ def sanitize_whitespace(
 # =============================================================================
 # MODUL 8 & 9: CONFIG MASTER & FIXED-WIDTH ENGINE
 # =============================================================================
-def load_master_config(config_path: str = CONFIG_MASTER_FILENAME) -> Dict[str, Dict[str, Any]]:
+def get_default_config_path(filename: str = CONFIG_MASTER_FILENAME) -> str:
+    """
+    Menentukan lokasi config_master.xlsx yang pasti dapat ditulis:
+    1. Jika sudah ada di folder kerja aktif (cwd), gunakan itu.
+    2. Jika ada/bisa ditulis di folder EXE/skrip, gunakan itu.
+    3. Jika folder EXE/skrip read-only, gunakan ~/DataWorkstation/config_master.xlsx.
+    """
+    cwd_candidate = os.path.abspath(filename)
+    if os.path.exists(cwd_candidate) and os.access(os.path.dirname(cwd_candidate) or ".", os.W_OK):
+        return cwd_candidate
+
+    if getattr(sys, "frozen", False):
+        app_dir = os.path.dirname(os.path.abspath(sys.executable))
+    else:
+        app_dir = os.path.dirname(os.path.abspath(__file__))
+
+    app_candidate = os.path.join(app_dir, filename)
+    if os.access(app_dir, os.W_OK):
+        return app_candidate
+
+    fallback_dir = os.path.join(os.path.expanduser("~"), "DataWorkstation")
+    os.makedirs(fallback_dir, exist_ok=True)
+    return os.path.join(fallback_dir, filename)
+
+
+def _normalize_config_path(config_path: Optional[str]) -> str:
+    if not config_path or config_path == CONFIG_MASTER_FILENAME:
+        return get_default_config_path(CONFIG_MASTER_FILENAME)
+    return os.path.abspath(clean_path(config_path))
+
+
+def _atomic_save_workbook(wb: Any, target_path: str, max_wait_seconds: int = 3) -> None:
+    """Menyimpan workbook Excel secara atomic agar file config tidak pernah korup."""
+    target_abs = os.path.abspath(target_path)
+    dir_name = os.path.dirname(target_abs) or "."
+    os.makedirs(dir_name, exist_ok=True)
+
+    def _do(dest: str) -> None:
+        fd, tmp_path = tempfile.mkstemp(prefix=".dpw_cfg_", suffix=".xlsx", dir=dir_name)
+        os.close(fd)
+        try:
+            wb.save(tmp_path)
+            os.replace(tmp_path, dest)
+            tmp_path = ""
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+
+    save_file_safely(_do, target_abs, max_wait_seconds=max_wait_seconds)
+
+
+def load_master_config(
+    config_path: Optional[str] = CONFIG_MASTER_FILENAME,
+    max_wait_seconds: int = 3,
+) -> Dict[str, Dict[str, Any]]:
     if not OPENPYXL_AVAILABLE:
         raise RuntimeError("Library 'openpyxl' belum terpasang. Jalankan: pip install openpyxl")
-    config_path = clean_path(config_path)
-    if not os.path.exists(config_path):
+    resolved_path = _normalize_config_path(config_path)
+    if not os.path.exists(resolved_path):
         wb = openpyxl.Workbook()
         ws = wb.active
         ws.title = "Master_Group"
@@ -1133,26 +1193,30 @@ def load_master_config(config_path: str = CONFIG_MASTER_FILENAME) -> Dict[str, D
         ws.append(["LOG_TX_01", "Log Transaksi Core Banking", "Contoh template fixed-width transaksi harian", 1, "NO_REK", 10])
         ws.append(["LOG_TX_01", "Log Transaksi Core Banking", "Contoh template fixed-width transaksi harian", 2, "KODE_TX", 3])
         ws.append(["LOG_TX_01", "Log Transaksi Core Banking", "Contoh template fixed-width transaksi harian", 3, "NOMINAL", 15])
-        save_file_safely(lambda p: wb.save(p), config_path)
+        _atomic_save_workbook(wb, resolved_path, max_wait_seconds=max_wait_seconds)
 
     groups: Dict[str, Dict[str, Any]] = {}
-    wb = openpyxl.load_workbook(config_path, read_only=True, data_only=True)
+    wb = openpyxl.load_workbook(resolved_path, read_only=True, data_only=True)
     try:
         ws = wb.active
+        if ws is None and wb.sheetnames:
+            ws = wb[wb.sheetnames[0]]
+        if ws is None:
+            return groups
         for row in ws.iter_rows(min_row=2, values_only=True):
-            if not row or not row[0]:
+            if not row or row[0] is None or str(row[0]).strip() == "":
                 continue
             gid = str(row[0]).strip()
-            gname = str(row[1]).strip() if len(row) > 1 and row[1] else ""
-            gdesc = str(row[2]).strip() if len(row) > 2 and row[2] else ""
+            gname = str(row[1]).strip() if len(row) > 1 and row[1] is not None else ""
+            gdesc = str(row[2]).strip() if len(row) > 2 and row[2] is not None else ""
             try:
-                seq = int(row[3]) if len(row) > 3 and row[3] is not None else 1
-            except ValueError:
+                seq = int(float(row[3])) if len(row) > 3 and row[3] is not None and str(row[3]).strip() != "" else 1
+            except (ValueError, TypeError):
                 seq = 1
-            cname = str(row[4]).strip() if len(row) > 4 and row[4] else ""
+            cname = str(row[4]).strip() if len(row) > 4 and row[4] is not None else ""
             try:
-                clen = int(row[5]) if len(row) > 5 and row[5] is not None else 0
-            except ValueError:
+                clen = int(float(row[5])) if len(row) > 5 and row[5] is not None and str(row[5]).strip() != "" else 0
+            except (ValueError, TypeError):
                 clen = 0
             if gid not in groups:
                 groups[gid] = {"nama_group": gname, "keterangan": gdesc, "kolom_rules": []}
@@ -1166,17 +1230,43 @@ def load_master_config(config_path: str = CONFIG_MASTER_FILENAME) -> Dict[str, D
     return groups
 
 
-def save_master_config(groups: Dict[str, Dict[str, Any]], config_path: str = CONFIG_MASTER_FILENAME) -> None:
+def save_master_config(
+    groups: Dict[str, Dict[str, Any]],
+    config_path: Optional[str] = CONFIG_MASTER_FILENAME,
+    max_wait_seconds: int = 3,
+) -> str:
+    """Menyimpan seluruh template ke config_master.xlsx menggunakan standard Workbook + atomic replace."""
     if not OPENPYXL_AVAILABLE:
-        raise RuntimeError("Library 'openpyxl' belum terpasang.")
-    rows: List[List[Any]] = []
+        raise RuntimeError("Library 'openpyxl' belum terpasang. Jalankan: pip install openpyxl")
+    resolved_path = _normalize_config_path(config_path)
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Master_Group"
+    ws.append(["Group_ID", "Nama_Group", "Keterangan_Dokumen", "Urutan", "Nama_Kolom_Baru", "Length"])
+
     for gid, ginfo in groups.items():
-        for idx, r in enumerate(ginfo["kolom_rules"], 1):
-            rows.append([gid, ginfo["nama_group"], ginfo["keterangan"], r.get("urutan", idx), r["kolom"], r["length"]])
-    save_file_safely(
-        lambda p: _write_xlsx_fast(p, [("Master_Group", ["Group_ID", "Nama_Group", "Keterangan_Dokumen", "Urutan", "Nama_Kolom_Baru", "Length"], rows)]),
-        clean_path(config_path),
-    )
+        clean_gid = str(gid).strip()
+        if not clean_gid:
+            continue
+        gname = str(ginfo.get("nama_group", "")).strip()
+        gdesc = str(ginfo.get("keterangan", "")).strip()
+        for idx, r in enumerate(ginfo.get("kolom_rules", []), 1):
+            cname = str(r.get("kolom", "")).strip()
+            try:
+                clen = int(r.get("length", 0))
+            except (ValueError, TypeError):
+                continue
+            if not cname or clen <= 0:
+                continue
+            try:
+                urutan = int(r.get("urutan", idx))
+            except (ValueError, TypeError):
+                urutan = idx
+            ws.append([clean_gid, gname, gdesc, urutan, cname, clen])
+
+    _atomic_save_workbook(wb, resolved_path, max_wait_seconds=max_wait_seconds)
+    return resolved_path
 
 
 def slice_fixed_width_line(raw_text: str, rules: List[Dict[str, Any]]) -> List[str]:
@@ -1373,3 +1463,181 @@ def decrypt_file(file_path: str, password: str, cancel_event: Optional[threading
         raise ValueError("Sandi salah atau file bukan hasil enkripsi yang valid.")
     _atomic_write_bytes(file_path, dec, cancel_event=cancel_event)
     return {"file": file_path, "size": len(dec), "elapsed": time.perf_counter() - t0}
+
+
+# =============================================================================
+# MODUL 3: PENYIMPANAN TEMPLATE KONFIGURASI VALIDATOR (JSON)
+# =============================================================================
+def count_validator_rules(rules_per_sheet: Dict[str, Dict[str, Any]]) -> int:
+    total = 0
+    for rd in (rules_per_sheet or {}).values():
+        total += (
+            len(rd.get("unique_cols", []))
+            + len(rd.get("composite_unique_rules", []))
+            + len(rd.get("required_cols", []))
+            + len(rd.get("numeric_cols", []))
+            + len(rd.get("length_rules", {}))
+            + len(rd.get("date_rules", {}))
+            + len(rd.get("regex_rules", {}))
+            + len(rd.get("if_then_rules", []))
+            + len(rd.get("enum_rules", []))
+        )
+    return total
+
+
+def serialize_validator_rules(rules_per_sheet: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """Mengubah struktur aturan validasi (termasuk set & tuple) menjadi JSON-safe."""
+    out: Dict[str, Dict[str, Any]] = {}
+    for sname, rd in rules_per_sheet.items():
+        enums_out: List[Dict[str, Any]] = []
+        for en in rd.get("enum_rules", []):
+            is_multi = bool(en.get("is_multi", False))
+            raw_set = en.get("allowed_set", set())
+            if is_multi:
+                values = sorted([list(v) for v in raw_set], key=lambda x: tuple(str(i) for i in x))
+            else:
+                values = sorted(str(v) for v in raw_set)
+            enums_out.append({
+                "is_multi": is_multi,
+                "col_names": list(en.get("col_names", [en.get("col_name", "")])),
+                "col_name": str(en.get("col_name", "")),
+                "allowed_values": values,
+            })
+
+        sheet_obj = {
+            "unique_cols": list(rd.get("unique_cols", [])),
+            "composite_unique_rules": [list(x) for x in rd.get("composite_unique_rules", [])],
+            "required_cols": list(rd.get("required_cols", [])),
+            "numeric_cols": list(rd.get("numeric_cols", [])),
+            "length_rules": {str(k): {"mode": v["mode"], "val": int(v["val"])} for k, v in rd.get("length_rules", {}).items()},
+            "date_rules": {str(k): str(v) for k, v in rd.get("date_rules", {}).items()},
+            "regex_rules": {str(k): {"pattern": str(v["pattern"]), "desc": str(v.get("desc", ""))} for k, v in rd.get("regex_rules", {}).items()},
+            "if_then_rules": [dict(x) for x in rd.get("if_then_rules", [])],
+            "enum_rules": enums_out,
+        }
+        if count_validator_rules({sname: sheet_obj}) > 0:
+            out[str(sname)] = sheet_obj
+    return out
+
+
+def deserialize_validator_rules(raw_rules: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """Memulihkan JSON template menjadi struktur aturan siap pakai validate_workbook()."""
+    out: Dict[str, Dict[str, Any]] = {}
+    if not isinstance(raw_rules, dict):
+        raise ValueError("Format aturan template tidak valid.")
+    for sname, rd in raw_rules.items():
+        if not isinstance(rd, dict):
+            continue
+        sheet_rules = empty_sheet_rules()
+        sheet_rules["unique_cols"] = [str(c) for c in rd.get("unique_cols", [])]
+        sheet_rules["composite_unique_rules"] = [[str(c) for c in cu] for cu in rd.get("composite_unique_rules", [])]
+        sheet_rules["required_cols"] = [str(c) for c in rd.get("required_cols", [])]
+        sheet_rules["numeric_cols"] = [str(c) for c in rd.get("numeric_cols", [])]
+        sheet_rules["length_rules"] = {
+            str(k): {"mode": str(v.get("mode", "exact")), "val": int(v.get("val", 0))}
+            for k, v in rd.get("length_rules", {}).items()
+            if isinstance(v, dict)
+        }
+        sheet_rules["date_rules"] = {str(k): str(v) for k, v in rd.get("date_rules", {}).items()}
+        sheet_rules["regex_rules"] = {
+            str(k): {"pattern": str(v["pattern"]), "desc": str(v.get("desc", "Regex"))}
+            for k, v in rd.get("regex_rules", {}).items()
+            if isinstance(v, dict) and "pattern" in v
+        }
+        sheet_rules["if_then_rules"] = [dict(x) for x in rd.get("if_then_rules", []) if isinstance(x, dict)]
+        enums_in: List[Dict[str, Any]] = []
+        for en in rd.get("enum_rules", []):
+            if not isinstance(en, dict):
+                continue
+            is_multi = bool(en.get("is_multi", False))
+            vals = en.get("allowed_values", en.get("allowed_set", []))
+            if is_multi:
+                allowed = {tuple(str(x) for x in v) for v in vals}
+            else:
+                allowed = {str(v) for v in vals}
+            col_names = [str(c) for c in en.get("col_names", [en.get("col_name", "")])]
+            enums_in.append({
+                "is_multi": is_multi,
+                "col_names": col_names,
+                "col_name": str(en.get("col_name", col_names[0] if col_names else "")),
+                "allowed_set": allowed,
+            })
+        sheet_rules["enum_rules"] = enums_in
+        out[str(sname)] = sheet_rules
+    return out
+
+
+def _normalize_validator_templates_path(path: Optional[str]) -> str:
+    if not path or path == VALIDATOR_TEMPLATES_FILENAME:
+        return get_default_config_path(VALIDATOR_TEMPLATES_FILENAME)
+    return os.path.abspath(clean_path(path))
+
+
+def load_validator_templates(path: Optional[str] = VALIDATOR_TEMPLATES_FILENAME) -> Dict[str, Dict[str, Any]]:
+    resolved = _normalize_validator_templates_path(path)
+    if not os.path.exists(resolved):
+        return {}
+    with open(resolved, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    if not isinstance(data, dict):
+        return {}
+    raw_templates = data.get("templates", data) if "templates" in data and isinstance(data["templates"], dict) else data
+    result: Dict[str, Dict[str, Any]] = {}
+    for name, entry in raw_templates.items():
+        if not isinstance(entry, dict):
+            continue
+        raw_rules = entry.get("rules", entry)
+        result[str(name)] = {
+            "saved_at": str(entry.get("saved_at", "")),
+            "rules": deserialize_validator_rules(raw_rules),
+        }
+    return result
+
+
+def save_validator_templates(
+    templates: Dict[str, Dict[str, Any]],
+    path: Optional[str] = VALIDATOR_TEMPLATES_FILENAME,
+) -> str:
+    resolved = _normalize_validator_templates_path(path)
+    payload = {
+        "version": 1,
+        "templates": {
+            str(name): {
+                "saved_at": str(entry.get("saved_at", get_unique_timestamp())),
+                "rules": serialize_validator_rules(entry.get("rules", {})),
+            }
+            for name, entry in templates.items()
+        },
+    }
+    raw = json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
+    os.makedirs(os.path.dirname(resolved) or ".", exist_ok=True)
+    _atomic_write_bytes(resolved, raw)
+    return resolved
+
+
+def export_validator_template_file(
+    dest_path: str,
+    name: str,
+    rules_per_sheet: Dict[str, Dict[str, Any]],
+) -> str:
+    resolved = os.path.abspath(clean_path(dest_path))
+    payload = {
+        "version": 1,
+        "name": name.strip() or "template_validasi",
+        "saved_at": get_unique_timestamp(),
+        "rules": serialize_validator_rules(rules_per_sheet),
+    }
+    raw = json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
+    os.makedirs(os.path.dirname(resolved) or ".", exist_ok=True)
+    _atomic_write_bytes(resolved, raw)
+    return resolved
+
+
+def import_validator_template_file(src_path: str) -> Tuple[str, Dict[str, Dict[str, Any]]]:
+    resolved = os.path.abspath(clean_path(src_path))
+    with open(resolved, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    if not isinstance(data, dict) or "rules" not in data:
+        raise ValueError("File JSON bukan template validasi yang valid.")
+    name = str(data.get("name", "")).strip() or os.path.splitext(os.path.basename(resolved))[0]
+    return name, deserialize_validator_rules(data["rules"])
