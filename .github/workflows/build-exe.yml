@@ -51,13 +51,14 @@ jobs:
           pip install -r requirements.txt
           pip install "pyinstaller>=6.10.0"
 
-      - name: Syntax check & unit tests
+      - name: Syntax check & unit tests (CLI + GUI engine)
         shell: pwsh
         run: |
-          python -m py_compile data_workstation.py
+          python -m py_compile data_workstation.py workstation_engine.py data_workstation_gui.py test_workstation_engine.py
           python test_workstation.py
+          python test_workstation_engine.py
 
-      - name: Build standalone EXE with PyInstaller
+      - name: Build CLI EXE (stable) with PyInstaller
         shell: pwsh
         run: |
           pyinstaller `
@@ -72,13 +73,39 @@ jobs:
             --hidden-import _cffi_backend `
             data_workstation.py
 
-      - name: Smoke test compiled EXE
+      - name: Build GUI EXE (v2.0 Desktop) with PyInstaller
+        shell: pwsh
+        run: |
+          pyinstaller `
+            --onefile `
+            --windowed `
+            --clean `
+            --noconfirm `
+            --name "DataWorkstationGUI" `
+            --hidden-import workstation_engine `
+            --collect-all cryptography `
+            --collect-submodules openpyxl `
+            --hidden-import openpyxl.cell._writer `
+            --hidden-import _cffi_backend `
+            --hidden-import tkinter `
+            --hidden-import tkinter.ttk `
+            --hidden-import tkinter.filedialog `
+            --hidden-import tkinter.messagebox `
+            data_workstation_gui.py
+
+      - name: Smoke test both compiled EXEs & generate SHA-256
         shell: pwsh
         run: |
           if (-not (Test-Path "dist\DataWorkstation.exe")) {
             Write-Error "File dist\DataWorkstation.exe tidak ditemukan!"
             exit 1
           }
+          if (-not (Test-Path "dist\DataWorkstationGUI.exe")) {
+            Write-Error "File dist\DataWorkstationGUI.exe tidak ditemukan!"
+            exit 1
+          }
+
+          Write-Host "Testing CLI EXE..."
           .\dist\DataWorkstation.exe --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -88,16 +115,39 @@ jobs:
           "0" | .\dist\DataWorkstation.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          $hash = (Get-FileHash -Path "dist\DataWorkstation.exe" -Algorithm SHA256).Hash.ToLower()
-          "$hash  DataWorkstation.exe" | Set-Content -Path "dist\DataWorkstation.exe.sha256" -Encoding ascii
+          Write-Host "Testing GUI EXE self-test..."
+          $marker = Join-Path $env:TEMP "gui_selftest.ok"
+          if (Test-Path $marker) { Remove-Item $marker -Force }
+          $proc = Start-Process -FilePath ".\dist\DataWorkstationGUI.exe" -ArgumentList "--self-test", $marker -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            Write-Error "DataWorkstationGUI.exe --self-test gagal (exit code $($proc.ExitCode))"
+            exit 1
+          }
+          if (-not (Test-Path $marker)) {
+            Write-Error "Marker file self-test GUI tidak dibuat!"
+            exit 1
+          }
+          $markerContent = (Get-Content $marker -Raw).Trim()
+          Write-Host "GUI self-test result: $markerContent"
+          if ($markerContent -ne "OK") {
+            Write-Error "Isi marker tidak OK: $markerContent"
+            exit 1
+          }
 
-      - name: Upload EXE artifact
+          foreach ($exe in @("DataWorkstation.exe", "DataWorkstationGUI.exe")) {
+            $hash = (Get-FileHash -Path "dist\$exe" -Algorithm SHA256).Hash.ToLower()
+            "$hash  $exe" | Set-Content -Path "dist\$exe.sha256" -Encoding ascii
+          }
+
+      - name: Upload dual EXE artifacts
         uses: actions/upload-artifact@v4
         with:
           name: DataWorkstation-Windows-x64
           path: |
             dist/DataWorkstation.exe
             dist/DataWorkstation.exe.sha256
+            dist/DataWorkstationGUI.exe
+            dist/DataWorkstationGUI.exe.sha256
           if-no-files-found: error
           retention-days: 90
 
@@ -112,12 +162,16 @@ jobs:
           files: |
             dist/DataWorkstation.exe
             dist/DataWorkstation.exe.sha256
+            dist/DataWorkstationGUI.exe
+            dist/DataWorkstationGUI.exe.sha256
           body: |
-            ### Download Langsung (Gratis & Full Akses — Windows 64-bit)
-            Unduh **`DataWorkstation.exe`** di bagian **Assets** di bawah, lalu langsung jalankan tanpa instal Python.
+            ### Download Langsung — 2 Aplikasi (Gratis & Full Akses, Windows 64-bit)
+            1. **`DataWorkstationGUI.exe`** *(Rekomendasi — Versi GUI Desktop)*: Tampilan modern tinggal klik-klik, 10 fitur lengkap, **Fast Streaming Engine** (`read_only`/`write_only` Excel + background thread dengan tombol Batal).
+            2. **`DataWorkstation.exe`** *(Versi CLI Stabil)*: Terminal klasik yang cepat, ringan, dan tetap terpisah tanpa perubahan.
 
             Verifikasi integritas (opsional di PowerShell):
             ```powershell
+            Get-FileHash .\DataWorkstationGUI.exe -Algorithm SHA256
             Get-FileHash .\DataWorkstation.exe -Algorithm SHA256
             ```
 
@@ -134,3 +188,5 @@ jobs:
           files: |
             dist/DataWorkstation.exe
             dist/DataWorkstation.exe.sha256
+            dist/DataWorkstationGUI.exe
+            dist/DataWorkstationGUI.exe.sha256

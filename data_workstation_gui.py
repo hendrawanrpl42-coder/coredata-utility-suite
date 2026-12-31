@@ -1,0 +1,2438 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+=============================================================================
+  DATA PROCESSING WORKSTATION - GUI EDITION (v2.0)
+  Copyright (c) Hendrawan 2026. All rights reserved.
+=============================================================================
+  Antarmuka grafis desktop (klik-klik) berbasis Tkinter + TTK dengan
+  engine berkecepatan tinggi (workstation_engine.py).
+  Versi CLI stabil (data_workstation.py) tetap terpisah dan tidak diubah.
+=============================================================================
+"""
+
+import csv
+import os
+import queue
+import re
+import subprocess
+import sys
+import threading
+import time
+import traceback
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+import workstation_engine as eng
+
+APP_TITLE = f"{eng.APP_NAME} ({eng.APP_VERSION})"
+
+# Palet warna gelap modern selaras identitas brand
+BG = "#0d1117"
+PANEL = "#141923"
+CARD = "#1b2230"
+CARD_ALT = "#212a3b"
+BORDER = "#2c374b"
+ACCENT = "#22b8cf"
+ACCENT_DARK = "#1098ad"
+OK = "#51cf66"
+WARN = "#fcc419"
+ERR = "#ff6b6b"
+TEXT = "#f1f3f5"
+MUTED = "#93a0b5"
+
+FORMAT_CHOICES = ["XLSX", "TXT", "CSV_MIN", "CSV_ALL"]
+FORMAT_LABELS = {
+    "XLSX": "XLSX (Excel)",
+    "TXT": "TXT (Tab-Separated)",
+    "CSV_MIN": "CSV Standar",
+    "CSV_ALL": "CSV Full Quote",
+}
+
+
+def open_folder_in_os(path: str) -> None:
+    target = os.path.abspath(path) if path else os.getcwd()
+    if os.path.isfile(target):
+        target = os.path.dirname(target)
+    if not os.path.exists(target):
+        return
+    try:
+        if sys.platform.startswith("win"):
+            os.startfile(target)  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", target])
+        else:
+            subprocess.Popen(["xdg-open", target])
+    except OSError:
+        pass
+
+
+def handle_cli_flags(argv: List[str]) -> Optional[int]:
+    if "--version" in argv:
+        print(f"{eng.APP_NAME} {eng.APP_VERSION} — {eng.COPYRIGHT_TEXT}")
+        return 0
+
+    if "--check" in argv:
+        print(f"{eng.APP_NAME} {eng.APP_VERSION}")
+        print(f"openpyxl     : {'OK' if eng.OPENPYXL_AVAILABLE else 'MISSING'}")
+        print(f"cryptography : {'OK' if eng.CRYPTO_AVAILABLE else 'MISSING'}")
+        try:
+            import tkinter  # noqa: F401
+            print("tkinter      : OK")
+        except ImportError:
+            print("tkinter      : MISSING")
+            return 1
+        return 0 if (eng.OPENPYXL_AVAILABLE and eng.CRYPTO_AVAILABLE) else 1
+
+    if "--self-test" in argv:
+        idx = argv.index("--self-test")
+        marker_path = argv[idx + 1] if idx + 1 < len(argv) else ""
+        try:
+            import tkinter as tk
+            from tkinter import filedialog, messagebox, ttk  # noqa: F401
+            if not eng.OPENPYXL_AVAILABLE:
+                raise RuntimeError("openpyxl tidak tersedia di bundle EXE.")
+            if not eng.CRYPTO_AVAILABLE:
+                raise RuntimeError("cryptography tidak tersedia di bundle EXE.")
+            # Cek pembuatan & penutupan root window jika display tersedia
+            try:
+                root = tk.Tk()
+                root.withdraw()
+                root.update_idletasks()
+                root.destroy()
+            except tk.TclError:
+                pass
+            if marker_path:
+                parent = os.path.dirname(os.path.abspath(marker_path))
+                if parent:
+                    os.makedirs(parent, exist_ok=True)
+                with open(marker_path, "w", encoding="utf-8") as f:
+                    f.write("OK\n")
+            return 0
+        except Exception as exc:
+            if marker_path:
+                try:
+                    with open(marker_path, "w", encoding="utf-8") as f:
+                        f.write(f"FAIL: {exc}\n")
+                except OSError:
+                    pass
+            return 1
+
+    return None
+
+
+def launch_gui() -> int:
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, ttk
+
+    class ScrollableFrame(ttk.Frame):
+        """Area konten yang otomatis dapat di-scroll dengan mouse wheel."""
+
+        def __init__(self, master: tk.Widget, bg: str = BG):
+            super().__init__(master, style="Main.TFrame")
+            self.canvas = tk.Canvas(self, bg=bg, highlightthickness=0, bd=0)
+            self.vbar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+            self.inner = ttk.Frame(self.canvas, style="Main.TFrame")
+            self.win_id = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
+            self.canvas.configure(yscrollcommand=self.vbar.set)
+            self.canvas.pack(side="left", fill="both", expand=True)
+            self.vbar.pack(side="right", fill="y")
+
+            self.inner.bind("<Configure>", self._on_inner_configure)
+            self.canvas.bind("<Configure>", self._on_canvas_configure)
+            self.canvas.bind("<Enter>", self._bind_wheel)
+            self.canvas.bind("<Leave>", self._unbind_wheel)
+
+        def _on_inner_configure(self, _event: Any) -> None:
+            self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+
+        def _on_canvas_configure(self, event: Any) -> None:
+            self.canvas.itemconfigure(self.win_id, width=event.width)
+
+        def _on_wheel(self, event: Any) -> None:
+            if getattr(event, "num", None) == 4:
+                self.canvas.yview_scroll(-1, "units")
+            elif getattr(event, "num", None) == 5:
+                self.canvas.yview_scroll(1, "units")
+            elif getattr(event, "delta", 0):
+                step = -1 if event.delta > 0 else 1
+                self.canvas.yview_scroll(step, "units")
+
+        def _bind_wheel(self, _event: Any) -> None:
+            self.canvas.bind_all("<MouseWheel>", self._on_wheel)
+            self.canvas.bind_all("<Button-4>", self._on_wheel)
+            self.canvas.bind_all("<Button-5>", self._on_wheel)
+
+        def _unbind_wheel(self, _event: Any) -> None:
+            self.canvas.unbind_all("<MouseWheel>")
+            self.canvas.unbind_all("<Button-4>")
+            self.canvas.unbind_all("<Button-5>")
+
+        def scroll_top(self) -> None:
+            self.canvas.yview_moveto(0)
+
+    class TemplateDialog(tk.Toplevel):
+        """Modal Tambah / Edit Template Fixed-Width untuk Modul 8 & 9."""
+
+        def __init__(
+            self,
+            parent: tk.Widget,
+            title: str,
+            group_id: str = "",
+            ginfo: Optional[Dict[str, Any]] = None,
+            edit_mode: bool = False,
+        ):
+            super().__init__(parent)
+            self.title(title)
+            self.configure(bg=BG)
+            self.geometry("600x500")
+            self.minsize(520, 420)
+            self.transient(parent)
+            self.grab_set()
+            self.result: Optional[Tuple[str, Dict[str, Any]]] = None
+
+            self.gid_var = tk.StringVar(value=group_id)
+            self.name_var = tk.StringVar(value=(ginfo or {}).get("nama_group", ""))
+            self.desc_var = tk.StringVar(value=(ginfo or {}).get("keterangan", ""))
+            self.rules: List[Dict[str, Any]] = [
+                dict(r) for r in (ginfo or {}).get("kolom_rules", [])
+            ]
+
+            body = ttk.Frame(self, style="Main.TFrame", padding=16)
+            body.pack(fill="both", expand=True)
+
+            form = ttk.Frame(body, style="Card.TFrame", padding=12)
+            form.pack(fill="x", pady=(0, 10))
+            form.columnconfigure(1, weight=1)
+
+            ttk.Label(form, text="Group ID", style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=4, padx=(0, 8))
+            gid_entry = ttk.Entry(form, textvariable=self.gid_var, state="disabled" if edit_mode else "normal")
+            gid_entry.grid(row=0, column=1, sticky="ew", pady=4)
+
+            ttk.Label(form, text="Nama Group", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4, padx=(0, 8))
+            ttk.Entry(form, textvariable=self.name_var).grid(row=1, column=1, sticky="ew", pady=4)
+
+            ttk.Label(form, text="Keterangan", style="Card.TLabel").grid(row=2, column=0, sticky="w", pady=4, padx=(0, 8))
+            ttk.Entry(form, textvariable=self.desc_var).grid(row=2, column=1, sticky="ew", pady=4)
+
+            # Daftar kolom rule
+            rcard = ttk.Frame(body, style="Card.TFrame", padding=12)
+            rcard.pack(fill="both", expand=True)
+            ttk.Label(rcard, text="Daftar Potongan Kolom (Urut Sesuai Posisi Karakter)", style="Section.TLabel").pack(anchor="w", pady=(0, 6))
+
+            cols = ("urutan", "kolom", "length")
+            self.tree = ttk.Treeview(rcard, columns=cols, show="headings", height=8)
+            self.tree.heading("urutan", text="Urutan")
+            self.tree.heading("kolom", text="Nama Kolom")
+            self.tree.heading("length", text="Panjang")
+            self.tree.column("urutan", width=70, anchor="center")
+            self.tree.column("kolom", width=280, anchor="w")
+            self.tree.column("length", width=90, anchor="center")
+            self.tree.pack(fill="both", expand=True, pady=(0, 8))
+
+            add_bar = ttk.Frame(rcard, style="Card.TFrame")
+            add_bar.pack(fill="x", pady=(0, 4))
+            self.col_name_var = tk.StringVar()
+            self.col_len_var = tk.StringVar(value="10")
+            ttk.Label(add_bar, text="Kolom:", style="Card.TLabel").pack(side="left")
+            ttk.Entry(add_bar, textvariable=self.col_name_var, width=22).pack(side="left", padx=(4, 10))
+            ttk.Label(add_bar, text="Panjang:", style="Card.TLabel").pack(side="left")
+            ttk.Entry(add_bar, textvariable=self.col_len_var, width=7).pack(side="left", padx=(4, 10))
+            ttk.Button(add_bar, text="+ Tambah", style="Accent.TButton", command=self._add_rule).pack(side="left", padx=2)
+            ttk.Button(add_bar, text="Hapus Dipilih", command=self._del_rule).pack(side="left", padx=4)
+
+            btns = ttk.Frame(body, style="Main.TFrame")
+            btns.pack(fill="x", pady=(12, 0))
+            ttk.Button(btns, text="Batal", command=self.destroy).pack(side="right", padx=(6, 0))
+            ttk.Button(btns, text="Simpan Template", style="Accent.TButton", command=self._save).pack(side="right")
+
+            self._refresh_tree()
+
+        def _refresh_tree(self) -> None:
+            for item in self.tree.get_children():
+                self.tree.delete(item)
+            for idx, r in enumerate(self.rules, 1):
+                r["urutan"] = idx
+                self.tree.insert("", "end", values=(idx, r["kolom"], r["length"]))
+
+        def _add_rule(self) -> None:
+            name = self.col_name_var.get().strip()
+            if not name:
+                messagebox.showwarning("Input Kurang", "Nama kolom tidak boleh kosong.", parent=self)
+                return
+            try:
+                length = int(self.col_len_var.get().strip())
+                if length <= 0:
+                    raise ValueError
+            except ValueError:
+                messagebox.showwarning("Input Salah", "Panjang karakter harus angka bulat > 0.", parent=self)
+                return
+            self.rules.append({"urutan": len(self.rules) + 1, "kolom": name, "length": length})
+            self.col_name_var.set("")
+            self._refresh_tree()
+
+        def _del_rule(self) -> None:
+            sel = self.tree.selection()
+            if not sel:
+                return
+            idx = self.tree.index(sel[0])
+            if 0 <= idx < len(self.rules):
+                self.rules.pop(idx)
+                self._refresh_tree()
+
+        def _save(self) -> None:
+            gid = self.gid_var.get().strip().upper()
+            gname = self.name_var.get().strip()
+            if not gid or not gname:
+                messagebox.showwarning("Input Kurang", "Group ID dan Nama Group wajib diisi.", parent=self)
+                return
+            if not self.rules:
+                messagebox.showwarning("Input Kurang", "Tambahkan minimal 1 aturan kolom.", parent=self)
+                return
+            self.result = (
+                gid,
+                {
+                    "nama_group": gname,
+                    "keterangan": self.desc_var.get().strip(),
+                    "kolom_rules": self.rules,
+                },
+            )
+            self.destroy()
+
+    class DataWorkstationGUI:
+        """Aplikasi desktop utama Data Processing Workstation v2.0 GUI."""
+
+        def __init__(self, root: tk.Tk):
+            self.root = root
+            self.root.title(APP_TITLE)
+            self.root.geometry("1220x780")
+            self.root.minsize(1020, 660)
+            self.root.configure(bg=BG)
+
+            self.msg_queue: "queue.Queue[Tuple[Any, ...]]" = queue.Queue()
+            self.cancel_event = threading.Event()
+            self.worker_thread: Optional[threading.Thread] = None
+            self.task_started_at: Optional[float] = None
+            self.last_output_dir: str = os.getcwd()
+            self.is_busy = False
+
+            # State modul 3 (rules per sheet)
+            self.m3_sheets: Dict[str, List[str]] = {}
+            self.m3_rules: Dict[str, Dict[str, Any]] = {}
+            self.m3_ref_sheets: Dict[str, List[str]] = {}
+            self.m3_last_result: Optional[Dict[str, Any]] = None
+
+            # State modul 5 & 6 untuk ekspor
+            self.m5_last_result: Optional[Dict[str, Any]] = None
+            self.m6_last_result: Optional[Dict[str, Any]] = None
+
+            # State modul 8 & 9 (template config_master.xlsx)
+            self.master_config: Dict[str, Dict[str, Any]] = {}
+
+            self._configure_styles()
+            self._build_shell()
+
+            self.modules: Dict[str, Tuple[str, str, ttk.Frame]] = {}
+            self.nav_buttons: Dict[str, tk.Button] = {}
+            self._register_nav_and_pages()
+            self.show_page("home")
+
+            self.root.after(60, self._poll_queue)
+            self.root.after(250, self._tick_timer)
+
+        def _configure_styles(self) -> None:
+            style = ttk.Style()
+            try:
+                style.theme_use("clam")
+            except tk.TclError:
+                pass
+
+            base_font = ("Segoe UI", 9) if sys.platform.startswith("win") else ("DejaVu Sans", 9)
+            title_font = ("Segoe UI", 14, "bold") if sys.platform.startswith("win") else ("DejaVu Sans", 14, "bold")
+            sec_font = ("Segoe UI", 10, "bold") if sys.platform.startswith("win") else ("DejaVu Sans", 10, "bold")
+            mono_font = ("Consolas", 9) if sys.platform.startswith("win") else ("DejaVu Sans Mono", 9)
+            self.mono_font = mono_font
+
+            style.configure(".", background=BG, foreground=TEXT, font=base_font)
+            style.configure("Main.TFrame", background=BG)
+            style.configure("Panel.TFrame", background=PANEL)
+            style.configure("Card.TFrame", background=CARD, relief="flat")
+            style.configure("CardAlt.TFrame", background=CARD_ALT, relief="flat")
+
+            style.configure("HeaderTitle.TLabel", background=PANEL, foreground=TEXT, font=title_font)
+            style.configure("HeaderSub.TLabel", background=PANEL, foreground=MUTED, font=base_font)
+            style.configure("Card.TLabel", background=CARD, foreground=TEXT)
+            style.configure("CardMuted.TLabel", background=CARD, foreground=MUTED)
+            style.configure("Section.TLabel", background=CARD, foreground=ACCENT, font=sec_font)
+            style.configure("MainMuted.TLabel", background=BG, foreground=MUTED)
+            style.configure("Status.TLabel", background=PANEL, foreground=MUTED)
+
+            style.configure("TCheckbutton", background=CARD, foreground=TEXT)
+            style.map("TCheckbutton", background=[("active", CARD)])
+            style.configure("TRadiobutton", background=CARD, foreground=TEXT)
+            style.map("TRadiobutton", background=[("active", CARD)])
+
+            style.configure(
+                "TEntry",
+                fieldbackground=CARD_ALT,
+                foreground=TEXT,
+                insertcolor=TEXT,
+                bordercolor=BORDER,
+                padding=5,
+            )
+            style.configure(
+                "TCombobox",
+                fieldbackground=CARD_ALT,
+                background=CARD_ALT,
+                foreground=TEXT,
+                arrowcolor=ACCENT,
+                bordercolor=BORDER,
+                padding=4,
+            )
+            style.map(
+                "TCombobox",
+                fieldbackground=[("readonly", CARD_ALT)],
+                foreground=[("readonly", TEXT)],
+                selectbackground=[("readonly", CARD_ALT)],
+                selectforeground=[("readonly", TEXT)],
+            )
+
+            style.configure(
+                "TButton",
+                background=CARD_ALT,
+                foreground=TEXT,
+                bordercolor=BORDER,
+                padding=(10, 6),
+            )
+            style.map(
+                "TButton",
+                background=[("active", BORDER), ("disabled", PANEL)],
+                foreground=[("disabled", MUTED)],
+            )
+            style.configure(
+                "Accent.TButton",
+                background=ACCENT,
+                foreground="#071014",
+                font=(base_font[0], base_font[1], "bold"),
+                bordercolor=ACCENT,
+                padding=(12, 6),
+            )
+            style.map(
+                "Accent.TButton",
+                background=[("active", ACCENT_DARK), ("disabled", BORDER)],
+                foreground=[("active", "#ffffff"), ("disabled", MUTED)],
+            )
+            style.configure(
+                "Danger.TButton",
+                background="#492329",
+                foreground=ERR,
+                bordercolor=ERR,
+                padding=(10, 6),
+            )
+            style.map("Danger.TButton", background=[("active", "#632d35")])
+
+            style.configure(
+                "Treeview",
+                background=CARD_ALT,
+                foreground=TEXT,
+                fieldbackground=CARD_ALT,
+                bordercolor=BORDER,
+                rowheight=24,
+            )
+            style.configure(
+                "Treeview.Heading",
+                background=PANEL,
+                foreground=ACCENT,
+                font=(base_font[0], base_font[1], "bold"),
+                relief="flat",
+            )
+            style.map(
+                "Treeview",
+                background=[("selected", "#194350")],
+                foreground=[("selected", "#ffffff")],
+            )
+            style.configure(
+                "TNotebook",
+                background=CARD,
+                bordercolor=BORDER,
+            )
+            style.configure(
+                "TNotebook.Tab",
+                background=CARD_ALT,
+                foreground=MUTED,
+                padding=(10, 5),
+            )
+            style.map(
+                "TNotebook.Tab",
+                background=[("selected", ACCENT)],
+                foreground=[("selected", "#071014")],
+            )
+            style.configure(
+                "Horizontal.TProgressbar",
+                troughcolor=CARD_ALT,
+                background=ACCENT,
+                bordercolor=BORDER,
+                lightcolor=ACCENT,
+                darkcolor=ACCENT,
+            )
+
+        def _build_shell(self) -> None:
+            container = ttk.Frame(self.root, style="Main.TFrame")
+            container.pack(fill="both", expand=True)
+
+            # Sidebar kiri
+            self.sidebar = tk.Frame(container, bg=PANEL, width=235, bd=0, highlightthickness=1, highlightbackground=BORDER)
+            self.sidebar.pack(side="left", fill="y")
+            self.sidebar.pack_propagate(False)
+
+            brand = tk.Frame(self.sidebar, bg=PANEL, padx=14, pady=14)
+            brand.pack(fill="x")
+            tk.Label(brand, text="WORKSTATION", bg=PANEL, fg=ACCENT, font=("Segoe UI" if sys.platform.startswith("win") else "DejaVu Sans", 12, "bold")).pack(anchor="w")
+            tk.Label(brand, text=f"{eng.APP_VERSION} • Fast Engine", bg=PANEL, fg=MUTED, font=("Segoe UI" if sys.platform.startswith("win") else "DejaVu Sans", 8)).pack(anchor="w", pady=(1, 0))
+
+            tk.Frame(self.sidebar, bg=BORDER, height=1).pack(fill="x", padx=10, pady=(0, 6))
+
+            self.nav_holder = tk.Frame(self.sidebar, bg=PANEL)
+            self.nav_holder.pack(fill="both", expand=True, padx=6)
+
+            # Status dependensi di bawah sidebar
+            dep_box = tk.Frame(self.sidebar, bg=CARD, padx=10, pady=8, highlightthickness=1, highlightbackground=BORDER)
+            dep_box.pack(fill="x", padx=10, pady=10)
+            tk.Label(
+                dep_box,
+                text=f"openpyxl: {'OK' if eng.OPENPYXL_AVAILABLE else 'MISSING'}",
+                bg=CARD,
+                fg=OK if eng.OPENPYXL_AVAILABLE else ERR,
+                font=(self.mono_font[0], 8),
+            ).pack(anchor="w")
+            tk.Label(
+                dep_box,
+                text=f"cryptography: {'OK' if eng.CRYPTO_AVAILABLE else 'MISSING'}",
+                bg=CARD,
+                fg=OK if eng.CRYPTO_AVAILABLE else ERR,
+                font=(self.mono_font[0], 8),
+            ).pack(anchor="w")
+            tk.Label(
+                dep_box,
+                text=eng.COPYRIGHT_TEXT,
+                bg=CARD,
+                fg=MUTED,
+                font=(self.mono_font[0], 7),
+            ).pack(anchor="w", pady=(4, 0))
+
+            # Area kanan (header + content + status bar)
+            right = ttk.Frame(container, style="Main.TFrame")
+            right.pack(side="left", fill="both", expand=True)
+
+            self.header = tk.Frame(right, bg=PANEL, padx=20, pady=12, highlightthickness=1, highlightbackground=BORDER)
+            self.header.pack(fill="x")
+            self.hdr_title_var = tk.StringVar(value="Dashboard")
+            self.hdr_sub_var = tk.StringVar(value="")
+            ttk.Label(self.header, textvariable=self.hdr_title_var, style="HeaderTitle.TLabel").pack(anchor="w")
+            ttk.Label(self.header, textvariable=self.hdr_sub_var, style="HeaderSub.TLabel").pack(anchor="w", pady=(2, 0))
+
+            self.scroll_area = ScrollableFrame(right, bg=BG)
+            self.scroll_area.pack(fill="both", expand=True)
+            self.page_container = self.scroll_area.inner
+
+            # Status bar bawah
+            self.status_bar = tk.Frame(right, bg=PANEL, padx=16, pady=8, highlightthickness=1, highlightbackground=BORDER)
+            self.status_bar.pack(fill="x", side="bottom")
+
+            self.status_var = tk.StringVar(value="Siap digunakan. Semua proses berjalan 100% offline di komputer Anda.")
+            self.timer_var = tk.StringVar(value="")
+            self.progress_var = tk.DoubleVar(value=0.0)
+
+            ttk.Label(self.status_bar, textvariable=self.status_var, style="Status.TLabel").pack(side="left", padx=(0, 12))
+            self.open_out_btn = ttk.Button(
+                self.status_bar,
+                text="Buka Folder Output",
+                command=lambda: open_folder_in_os(self.last_output_dir),
+            )
+            self.open_out_btn.pack(side="right", padx=(6, 0))
+            self.cancel_btn = ttk.Button(
+                self.status_bar,
+                text="Batal",
+                style="Danger.TButton",
+                command=self._cancel_active_task,
+                state="disabled",
+            )
+            self.cancel_btn.pack(side="right", padx=(6, 0))
+            ttk.Label(self.status_bar, textvariable=self.timer_var, style="Status.TLabel", width=10).pack(side="right", padx=(6, 0))
+            self.progressbar = ttk.Progressbar(
+                self.status_bar,
+                variable=self.progress_var,
+                maximum=100,
+                length=180,
+                mode="determinate",
+            )
+            self.progressbar.pack(side="right", padx=(6, 4))
+
+        def _make_card(self, parent: tk.Widget, title: str = "", pady: Tuple[int, int] = (0, 12)) -> ttk.Frame:
+            outer = tk.Frame(parent, bg=CARD, highlightthickness=1, highlightbackground=BORDER)
+            outer.pack(fill="x", padx=18, pady=pady)
+            inner = ttk.Frame(outer, style="Card.TFrame", padding=14)
+            inner.pack(fill="both", expand=True)
+            if title:
+                ttk.Label(inner, text=title, style="Section.TLabel").pack(anchor="w", pady=(0, 8))
+            return inner
+
+        def _browse_file(self, var: tk.StringVar, filetypes: Optional[List[Tuple[str, str]]] = None, on_pick: Optional[Callable[[str], None]] = None) -> None:
+            fts = filetypes or [
+                ("Data Files", "*.xlsx *.xlsm *.csv *.txt *.dat *.prn"),
+                ("Excel", "*.xlsx *.xlsm"),
+                ("Text / CSV", "*.csv *.txt *.dat *.prn"),
+                ("All Files", "*.*"),
+            ]
+            chosen = filedialog.askopenfilename(title="Pilih File", filetypes=fts)
+            if chosen:
+                var.set(chosen)
+                self.last_output_dir = os.path.dirname(chosen) or self.last_output_dir
+                if on_pick:
+                    on_pick(chosen)
+
+        def _browse_dir(self, var: tk.StringVar) -> None:
+            chosen = filedialog.askdirectory(title="Pilih Folder")
+            if chosen:
+                var.set(chosen)
+                self.last_output_dir = chosen
+
+        def _add_file_row(
+            self,
+            parent: tk.Widget,
+            label: str,
+            var: tk.StringVar,
+            row: int,
+            is_dir: bool = False,
+            on_pick: Optional[Callable[[str], None]] = None,
+            filetypes: Optional[List[Tuple[str, str]]] = None,
+        ) -> None:
+            ttk.Label(parent, text=label, style="Card.TLabel").grid(row=row, column=0, sticky="w", pady=4, padx=(0, 10))
+            ttk.Entry(parent, textvariable=var).grid(row=row, column=1, sticky="ew", pady=4)
+            cmd = (lambda: self._browse_dir(var)) if is_dir else (lambda: self._browse_file(var, filetypes=filetypes, on_pick=on_pick))
+            ttk.Button(parent, text="Pilih...", command=cmd).grid(row=row, column=2, sticky="e", pady=4, padx=(8, 0))
+
+        def _log_to_text(self, widget: tk.Text, content: str, clear: bool = True) -> None:
+            widget.configure(state="normal")
+            if clear:
+                widget.delete("1.0", "end")
+            widget.insert("end", content + ("\n" if not content.endswith("\n") else ""))
+            widget.see("end")
+            widget.configure(state="disabled")
+
+        def _make_log_box(self, parent: tk.Widget, height: int = 8) -> tk.Text:
+            frame = tk.Frame(parent, bg=CARD_ALT, highlightthickness=1, highlightbackground=BORDER)
+            frame.pack(fill="both", expand=True)
+            txt = tk.Text(
+                frame,
+                height=height,
+                bg=CARD_ALT,
+                fg=TEXT,
+                insertbackground=TEXT,
+                relief="flat",
+                font=self.mono_font,
+                wrap="word",
+                state="disabled",
+                padx=8,
+                pady=8,
+            )
+            sb = ttk.Scrollbar(frame, orient="vertical", command=txt.yview)
+            txt.configure(yscrollcommand=sb.set)
+            txt.pack(side="left", fill="both", expand=True)
+            sb.pack(side="right", fill="y")
+            return txt
+
+        def _register_nav_and_pages(self) -> None:
+            items = [
+                ("home", "Dashboard", "Ringkasan & akses cepat 10 fitur"),
+                ("m1", "[1]  File Splitter", "Pecah file besar menjadi beberapa bagian"),
+                ("m2", "[2]  Data Merger", "Gabungkan banyak file / 1 folder penuh"),
+                ("m3", "[3]  Data Validator", "Audit lintas sheet (8 mesin aturan otomatis)"),
+                ("m4", "[4]  File Converter", "Konversi silang .xlsx, .csv, dan .txt"),
+                ("m5", "[5]  Data Profiler", "Cek kesehatan kolom (% terisi, unik, spasi)"),
+                ("m6", "[6]  Data Searcher", "Cari kata kunci tanpa membuka dokumen"),
+                ("m7", "[7]  Whitespace Clean", "Deteksi & bersihkan spasi sampah"),
+                ("m8", "[8]  Fixed-Width Split", "Pecah string panjang per kolom (MID)"),
+                ("m9", "[9]  Fixed-Width Build", "Gabung & padding kolom (CONCAT)"),
+                ("m10", "[10] File Locker (AES)", "Enkripsi / dekripsi file secara aman"),
+            ]
+
+            builders: Dict[str, Callable[[], ttk.Frame]] = {
+                "home": self._build_home_page,
+                "m1": self._build_m1_splitter,
+                "m2": self._build_m2_merger,
+                "m3": self._build_m3_validator,
+                "m4": self._build_m4_converter,
+                "m5": self._build_m5_profiler,
+                "m6": self._build_m6_searcher,
+                "m7": self._build_m7_sanitizer,
+                "m8": self._build_m8_fw_splitter,
+                "m9": self._build_m9_fw_builder,
+                "m10": self._build_m10_locker,
+            }
+
+            for key, label, subtitle in items:
+                if key == "m8":
+                    tk.Frame(self.nav_holder, bg=BORDER, height=1).pack(fill="x", padx=6, pady=6)
+                btn = tk.Button(
+                    self.nav_holder,
+                    text=label,
+                    anchor="w",
+                    bg=PANEL,
+                    fg=TEXT,
+                    activebackground=CARD_ALT,
+                    activeforeground=ACCENT,
+                    relief="flat",
+                    bd=0,
+                    padx=12,
+                    pady=7,
+                    font=("Segoe UI" if sys.platform.startswith("win") else "DejaVu Sans", 9),
+                    cursor="hand2",
+                    command=lambda k=key: self.show_page(k),
+                )
+                btn.pack(fill="x", pady=1)
+                self.nav_buttons[key] = btn
+                frame = builders[key]()
+                self.modules[key] = (label.strip(), subtitle, frame)
+
+        def show_page(self, key: str) -> None:
+            for k, (_t, _s, fr) in self.modules.items():
+                fr.pack_forget()
+                btn = self.nav_buttons[k]
+                if k == key:
+                    btn.configure(bg=CARD_ALT, fg=ACCENT, font=("Segoe UI" if sys.platform.startswith("win") else "DejaVu Sans", 9, "bold"))
+                else:
+                    btn.configure(bg=PANEL, fg=TEXT, font=("Segoe UI" if sys.platform.startswith("win") else "DejaVu Sans", 9))
+
+            title, subtitle, frame = self.modules[key]
+            self.hdr_title_var.set(title)
+            self.hdr_sub_var.set(subtitle)
+            frame.pack(fill="both", expand=True, pady=(14, 18))
+            self.scroll_area.scroll_top()
+
+        # =====================================================================
+        # BACKGROUND WORKER ENGINE
+        # =====================================================================
+        def _run_bg(
+            self,
+            label: str,
+            fn: Callable[[Callable[[int, int, str], None], threading.Event], Any],
+            on_success: Callable[[Any], None],
+            on_error: Optional[Callable[[str], None]] = None,
+            indeterminate: bool = False,
+        ) -> None:
+            if self.is_busy:
+                messagebox.showinfo("Sedang Memproses", "Tunggu proses saat ini selesai atau tekan tombol Batal.")
+                return
+            self.is_busy = True
+            self.cancel_event.clear()
+            self.task_started_at = time.perf_counter()
+            self.status_var.set(label)
+            self.cancel_btn.configure(state="normal")
+            if indeterminate:
+                self.progressbar.configure(mode="indeterminate")
+                self.progressbar.start(12)
+            else:
+                self.progressbar.configure(mode="determinate")
+                self.progress_var.set(0.0)
+
+            def _progress_cb(cur: int, tot: int, msg: str) -> None:
+                self.msg_queue.put(("progress", cur, tot, msg))
+
+            def _worker() -> None:
+                try:
+                    res = fn(_progress_cb, self.cancel_event)
+                    self.msg_queue.put(("done", res, on_success))
+                except eng.OperationCancelled as exc:
+                    self.msg_queue.put(("cancelled", str(exc)))
+                except Exception as exc:
+                    self.msg_queue.put(("error", f"{exc}", on_error, traceback.format_exc()))
+
+            self.worker_thread = threading.Thread(target=_worker, daemon=True)
+            self.worker_thread.start()
+
+        def _cancel_active_task(self) -> None:
+            if self.is_busy:
+                self.cancel_event.set()
+                self.status_var.set("Membatalkan proses...")
+                self.cancel_btn.configure(state="disabled")
+
+        def _finish_task(self) -> None:
+            self.is_busy = False
+            self.task_started_at = None
+            self.cancel_btn.configure(state="disabled")
+            self.progressbar.stop()
+            self.progressbar.configure(mode="determinate")
+
+        def _poll_queue(self) -> None:
+            try:
+                while True:
+                    msg = self.msg_queue.get_nowait()
+                    kind = msg[0]
+                    if kind == "progress":
+                        _, cur, tot, text = msg
+                        if tot > 0:
+                            self.progressbar.stop()
+                            self.progressbar.configure(mode="determinate")
+                            self.progress_var.set(min(100.0, (cur / tot) * 100.0))
+                        self.status_var.set(text)
+                    elif kind == "done":
+                        _, res, cb = msg
+                        self._finish_task()
+                        self.progress_var.set(100.0)
+                        cb(res)
+                    elif kind == "cancelled":
+                        _, text = msg
+                        self._finish_task()
+                        self.progress_var.set(0.0)
+                        self.status_var.set(text)
+                    elif kind == "error":
+                        _, err_text, err_cb, _tb = msg
+                        self._finish_task()
+                        self.progress_var.set(0.0)
+                        self.status_var.set(f"Error: {err_text}")
+                        if err_cb:
+                            err_cb(err_text)
+                        else:
+                            messagebox.showerror("Terjadi Kesalahan", err_text)
+            except queue.Empty:
+                pass
+            self.root.after(60, self._poll_queue)
+
+        def _tick_timer(self) -> None:
+            if self.is_busy and self.task_started_at is not None:
+                el = time.perf_counter() - self.task_started_at
+                self.timer_var.set(f"{el:.1f} dtk")
+            self.root.after(250, self._tick_timer)
+
+        def _parse_fmt(self, label_or_code: str) -> str:
+            for code, lbl in FORMAT_LABELS.items():
+                if label_or_code == lbl or label_or_code == code:
+                    return code
+            return "XLSX"
+
+        # =====================================================================
+        # DASHBOARD
+        # =====================================================================
+        def _build_home_page(self) -> ttk.Frame:
+            page = ttk.Frame(self.page_container, style="Main.TFrame")
+
+            hero = self._make_card(page, "Selamat Datang — Edisi GUI Desktop (v2.0)")
+            ttk.Label(
+                hero,
+                text=(
+                    "Semua 10 fitur Data Processing Workstation kini bisa dipakai cukup klik-klik tanpa perlu membuka dokumen Excel/CSV.\n"
+                    "Mesin pemrosesan baru menggunakan streaming Excel (read_only / write_only), single-pass Unique, set lookup O(1) untuk Enum,\n"
+                    "serta thread latar belakang agar jendela tetap responsif meski mengolah puluhan ribu baris."
+                ),
+                style="Card.TLabel",
+                justify="left",
+            ).pack(anchor="w")
+
+            pills = ttk.Frame(hero, style="Card.TFrame")
+            pills.pack(anchor="w", pady=(10, 0))
+            for txt, color in (
+                ("100% Gratis & Full Akses", OK),
+                ("100% Offline", ACCENT),
+                ("Fast Streaming Engine", WARN),
+                ("Versi CLI Stabil Tetap Terpisah", MUTED),
+            ):
+                tk.Label(pills, text=txt, bg=CARD_ALT, fg=color, padx=10, pady=4, font=(self.mono_font[0], 8, "bold")).pack(side="left", padx=(0, 8))
+
+            grid_card = self._make_card(page, "Pilih Modul Cepat")
+            grid = ttk.Frame(grid_card, style="Card.TFrame")
+            grid.pack(fill="x")
+            for c in range(2):
+                grid.columnconfigure(c, weight=1, uniform="cards")
+
+            cards = [
+                ("m1", "[1] File Splitter", "Pecah file ribuan baris jadi beberapa file rapi."),
+                ("m2", "[2] Data Merger", "Gabungkan banyak file, per prefix, atau 1 folder."),
+                ("m3", "[3] Data Validator (Unggulan)", "Audit lintas sheet dengan 8 mesin aturan otomatis."),
+                ("m4", "[4] File Converter", "Konversi silang XLSX, CSV Standar, Full Quote & TXT."),
+                ("m5", "[5] Data Profiler", "Medical check-up kolom: % terisi, unik, spasi ekstra."),
+                ("m6", "[6] Data Searcher", "Cari transaksi spesifik cepat tanpa buka Excel."),
+                ("m7", "[7] Whitespace Sanitizer", "Deteksi & bersihkan spasi sampah kiri/kanan."),
+                ("m8", "[8] Fixed-Width Splitter (MID)", "Pecah log teks presisi pakai template master."),
+                ("m9", "[9] Fixed-Width Builder (CONCAT)", "Susun & padding kolom menjadi string fixed-width."),
+                ("m10", "[10] File Locker (AES)", "Kunci & buka file rahasia dengan PBKDF2 + Fernet."),
+            ]
+            for idx, (key, title, desc) in enumerate(cards):
+                r, c = divmod(idx, 2)
+                box = tk.Frame(grid, bg=CARD_ALT, highlightthickness=1, highlightbackground=BORDER, padx=12, pady=10, cursor="hand2")
+                box.grid(row=r, column=c, sticky="ew", padx=5, pady=5)
+                lbl_t = tk.Label(box, text=title, bg=CARD_ALT, fg=ACCENT, font=("Segoe UI" if sys.platform.startswith("win") else "DejaVu Sans", 10, "bold"), anchor="w", cursor="hand2")
+                lbl_t.pack(anchor="w")
+                lbl_d = tk.Label(box, text=desc, bg=CARD_ALT, fg=MUTED, anchor="w", cursor="hand2")
+                lbl_d.pack(anchor="w", pady=(2, 0))
+                for w in (box, lbl_t, lbl_d):
+                    w.bind("<Button-1>", lambda _e, k=key: self.show_page(k))
+
+            return page
+
+        # =====================================================================
+        # MODUL 1: FILE SPLITTER
+        # =====================================================================
+        def _build_m1_splitter(self) -> ttk.Frame:
+            page = ttk.Frame(self.page_container, style="Main.TFrame")
+            card = self._make_card(page, "Pengaturan Pecah File")
+            grid = ttk.Frame(card, style="Card.TFrame")
+            grid.pack(fill="x")
+            grid.columnconfigure(1, weight=1)
+
+            in_var = tk.StringVar()
+            sheet_var = tk.StringVar()
+            header_var = tk.BooleanVar(value=True)
+            chunk_var = tk.StringVar(value="5000")
+            fmt_var = tk.StringVar(value=FORMAT_LABELS["XLSX"])
+            prefix_var = tk.StringVar(value="hasil_pecah")
+            out_dir_var = tk.StringVar(value=os.getcwd())
+
+            def _load_sheets(path: str) -> None:
+                try:
+                    info = eng.inspect_file_sheets(path, has_header=header_var.get())
+                    names = list(info.keys())
+                    sheet_cb["values"] = names
+                    if names:
+                        sheet_var.set(names[0])
+                    if not out_dir_var.get() or out_dir_var.get() == os.getcwd():
+                        out_dir_var.set(os.path.dirname(path))
+                except Exception as exc:
+                    messagebox.showerror("Gagal Membaca File", str(exc))
+
+            self._add_file_row(grid, "File Sumber", in_var, 0, on_pick=_load_sheets)
+            ttk.Label(grid, text="Sheet", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            sheet_cb = ttk.Combobox(grid, textvariable=sheet_var, state="readonly")
+            sheet_cb.grid(row=1, column=1, sticky="ew", pady=4)
+            ttk.Checkbutton(grid, text="Baris pertama adalah Header", variable=header_var, command=lambda: in_var.get() and _load_sheets(in_var.get())).grid(row=1, column=2, sticky="w", padx=(8, 0))
+
+            ttk.Label(grid, text="Baris per File", style="Card.TLabel").grid(row=2, column=0, sticky="w", pady=4)
+            ttk.Entry(grid, textvariable=chunk_var, width=18).grid(row=2, column=1, sticky="w", pady=4)
+
+            ttk.Label(grid, text="Format Output", style="Card.TLabel").grid(row=3, column=0, sticky="w", pady=4)
+            ttk.Combobox(grid, textvariable=fmt_var, values=list(FORMAT_LABELS.values()), state="readonly").grid(row=3, column=1, sticky="ew", pady=4)
+
+            ttk.Label(grid, text="Prefix Nama File", style="Card.TLabel").grid(row=4, column=0, sticky="w", pady=4)
+            ttk.Entry(grid, textvariable=prefix_var).grid(row=4, column=1, sticky="ew", pady=4)
+
+            self._add_file_row(grid, "Folder Output", out_dir_var, 5, is_dir=True)
+
+            out_card = self._make_card(page, "Hasil Eksekusi")
+            log_box = self._make_log_box(out_card, height=9)
+
+            def _run() -> None:
+                path = in_var.get().strip()
+                if not path:
+                    messagebox.showwarning("Input Kurang", "Pilih file sumber terlebih dahulu.")
+                    return
+                try:
+                    chunk = int(chunk_var.get().strip())
+                except ValueError:
+                    messagebox.showwarning("Input Salah", "Jumlah baris per file harus berupa angka.")
+                    return
+                out_dir = out_dir_var.get().strip() or os.path.dirname(path)
+                self.last_output_dir = out_dir
+                fmt = self._parse_fmt(fmt_var.get())
+                sname = sheet_var.get().strip() or None
+                prefix = prefix_var.get().strip()
+                hdr = header_var.get()
+
+                self._run_bg(
+                    "Memecah file...",
+                    lambda cb, ev: eng.split_file(path, sname, chunk, fmt, out_dir, prefix, has_header=hdr, progress_cb=cb, cancel_event=ev),
+                    on_success=lambda r: (
+                        self.status_var.set(f"Selesai! {r['parts']} file dibuat dalam {r['elapsed']:.2f} dtk."),
+                        self._log_to_text(
+                            log_box,
+                            f"[OK] Total baris : {r['total_rows']:,}\n"
+                            f"[OK] Jumlah file : {r['parts']}\n"
+                            f"[OK] Waktu proses: {r['elapsed']:.2f} detik\n"
+                            f"[OK] Folder      : {r['output_dir']}\n\n"
+                            + "\n".join(f"  - {os.path.basename(f)}" for f in r["files"]),
+                        ),
+                    ),
+                )
+
+            ttk.Button(card, text="Pecah File Sekarang", style="Accent.TButton", command=_run).pack(anchor="e", pady=(10, 0))
+            return page
+
+        # =====================================================================
+        # MODUL 2: DATA MERGER
+        # =====================================================================
+        def _build_m2_merger(self) -> ttk.Frame:
+            page = ttk.Frame(self.page_container, style="Main.TFrame")
+            card = self._make_card(page, "Sumber File yang Akan Digabungkan")
+
+            mode_var = tk.StringVar(value="folder")
+            folder_var = tk.StringVar(value=os.getcwd())
+            prefix_match_var = tk.StringVar()
+            has_hdr_var = tk.BooleanVar(value=True)
+            fmt_var = tk.StringVar(value=FORMAT_LABELS["XLSX"])
+            out_name_var = tk.StringVar(value="master_gabungan")
+            out_dir_var = tk.StringVar(value=os.getcwd())
+            manual_files: List[str] = []
+
+            mode_bar = ttk.Frame(card, style="Card.TFrame")
+            mode_bar.pack(fill="x", pady=(0, 8))
+            ttk.Radiobutton(mode_bar, text="Seluruh Isi Folder", value="folder", variable=mode_var).pack(side="left", padx=(0, 14))
+            ttk.Radiobutton(mode_bar, text="Filter Prefix Nama File", value="prefix", variable=mode_var).pack(side="left", padx=(0, 14))
+            ttk.Radiobutton(mode_bar, text="Pilih File Manual", value="manual", variable=mode_var).pack(side="left")
+
+            grid = ttk.Frame(card, style="Card.TFrame")
+            grid.pack(fill="x")
+            grid.columnconfigure(1, weight=1)
+            self._add_file_row(grid, "Folder Sumber", folder_var, 0, is_dir=True)
+            ttk.Label(grid, text="Prefix File (mode prefix)", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            ttk.Entry(grid, textvariable=prefix_match_var).grid(row=1, column=1, sticky="ew", pady=4)
+
+            # Manual listbox
+            lb_frame = ttk.Frame(card, style="Card.TFrame")
+            lb_frame.pack(fill="x", pady=(8, 4))
+            lb = tk.Listbox(lb_frame, height=5, bg=CARD_ALT, fg=TEXT, selectbackground="#194350", bd=0, highlightthickness=1, highlightbackground=BORDER, font=self.mono_font)
+            lb.pack(side="left", fill="x", expand=True)
+            lb_btns = ttk.Frame(lb_frame, style="Card.TFrame")
+            lb_btns.pack(side="left", fill="y", padx=(8, 0))
+
+            def _add_manual() -> None:
+                chosen = filedialog.askopenfilenames(
+                    title="Pilih File untuk Digabungkan",
+                    filetypes=[("Data Files", "*.xlsx *.xlsm *.csv *.txt *.dat *.prn"), ("All Files", "*.*")],
+                )
+                for p in chosen:
+                    if p not in manual_files:
+                        manual_files.append(p)
+                        lb.insert("end", p)
+                if chosen:
+                    mode_var.set("manual")
+
+            def _rm_manual() -> None:
+                sel = list(lb.curselection())
+                for i in reversed(sel):
+                    manual_files.pop(i)
+                    lb.delete(i)
+
+            def _clr_manual() -> None:
+                manual_files.clear()
+                lb.delete(0, "end")
+
+            ttk.Button(lb_btns, text="+ Tambah File", command=_add_manual).pack(fill="x", pady=(0, 4))
+            ttk.Button(lb_btns, text="Hapus Dipilih", command=_rm_manual).pack(fill="x", pady=(0, 4))
+            ttk.Button(lb_btns, text="Kosongkan", command=_clr_manual).pack(fill="x")
+
+            opt_card = self._make_card(page, "Pengaturan Output")
+            og = ttk.Frame(opt_card, style="Card.TFrame")
+            og.pack(fill="x")
+            og.columnconfigure(1, weight=1)
+            ttk.Checkbutton(og, text="File teks (CSV/TXT) memiliki baris header", variable=has_hdr_var).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
+            ttk.Label(og, text="Format Output", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            ttk.Combobox(og, textvariable=fmt_var, values=list(FORMAT_LABELS.values()), state="readonly").grid(row=1, column=1, sticky="ew", pady=4)
+            ttk.Label(og, text="Nama File Output", style="Card.TLabel").grid(row=2, column=0, sticky="w", pady=4)
+            ttk.Entry(og, textvariable=out_name_var).grid(row=2, column=1, sticky="ew", pady=4)
+            self._add_file_row(og, "Folder Output", out_dir_var, 3, is_dir=True)
+
+            res_card = self._make_card(page, "Hasil Eksekusi")
+            log_box = self._make_log_box(res_card, height=7)
+
+            def _run() -> None:
+                mode = mode_var.get()
+                try:
+                    files = eng.collect_merge_files(mode, folder_var.get(), manual_files, prefix_match_var.get())
+                except Exception as exc:
+                    messagebox.showerror("Gagal Mengumpulkan File", str(exc))
+                    return
+                if not files:
+                    messagebox.showwarning("Kosong", "Tidak ada file yang cocok untuk digabungkan.")
+                    return
+                out_dir = out_dir_var.get().strip() or folder_var.get().strip() or os.getcwd()
+                self.last_output_dir = out_dir
+                fmt = self._parse_fmt(fmt_var.get())
+                out_name = out_name_var.get().strip()
+                hdr = has_hdr_var.get()
+
+                self._run_bg(
+                    f"Menggabungkan {len(files)} file...",
+                    lambda cb, ev: eng.merge_files(files, fmt, out_dir, out_name, text_has_header=hdr, progress_cb=cb, cancel_event=ev),
+                    on_success=lambda r: (
+                        self.status_var.set(f"Selesai! {r['files_merged']} file ({r['total_rows']:,} baris) dalam {r['elapsed']:.2f} dtk."),
+                        self._log_to_text(
+                            log_box,
+                            f"[OK] File digabung : {r['files_merged']}\n"
+                            f"[OK] Total baris   : {r['total_rows']:,}\n"
+                            f"[OK] Waktu proses  : {r['elapsed']:.2f} detik\n"
+                            f"[OK] Output        : {r['output_file']}",
+                        ),
+                    ),
+                )
+
+            ttk.Button(opt_card, text="Gabungkan File Sekarang", style="Accent.TButton", command=_run).pack(anchor="e", pady=(10, 0))
+            return page
+
+        # =====================================================================
+        # MODUL 3: DATA VALIDATOR (8 MESIN ATURAN LINTAS SHEET)
+        # =====================================================================
+        def _build_m3_validator(self) -> ttk.Frame:
+            page = ttk.Frame(self.page_container, style="Main.TFrame")
+
+            # Kartu 1: File sumber & sheet aktif
+            top_card = self._make_card(page, "1. File Sumber & Sheet Aktif (Audit Lintas Sheet)")
+            tg = ttk.Frame(top_card, style="Card.TFrame")
+            tg.pack(fill="x")
+            tg.columnconfigure(1, weight=1)
+
+            in_var = tk.StringVar()
+            has_hdr_var = tk.BooleanVar(value=True)
+            active_sheet_var = tk.StringVar()
+            out_mode_var = tk.StringVar(value="excel")
+            out_prefix_var = tk.StringVar(value="hasil_validasi")
+            out_dir_var = tk.StringVar(value=os.getcwd())
+
+            # Variabel builder rule
+            single_col_var = tk.StringVar()
+            comp_cols_lb: List[tk.Listbox] = []
+            len_col_var = tk.StringVar()
+            len_mode_var = tk.StringVar(value="exact")
+            len_val_var = tk.StringVar(value="16")
+            date_col_var = tk.StringVar()
+            date_fmt_var = tk.StringVar(value="iso")
+            regex_col_var = tk.StringVar()
+            regex_preset_var = tk.StringVar(value=next(iter(eng.REGEX_PRESETS.keys())))
+            regex_custom_var = tk.StringVar()
+            ifthen_cond_col_var = tk.StringVar()
+            ifthen_trig_var = tk.StringVar(value="equals")
+            ifthen_cval_var = tk.StringVar()
+            ifthen_targ_col_var = tk.StringVar()
+            ifthen_act_var = tk.StringVar(value="wajib_terisi")
+            ifthen_tval_var = tk.StringVar()
+            enum_mode_var = tk.StringVar(value="manual")
+            enum_col_var = tk.StringVar()
+            enum_manual_var = tk.StringVar()
+            enum_ref_file_var = tk.StringVar()
+            enum_ref_sheet_var = tk.StringVar()
+            enum_ref_hdr_var = tk.BooleanVar(value=True)
+
+            col_combos: List[ttk.Combobox] = []
+
+            def _ensure_sheet_rules(sname: str) -> Dict[str, Any]:
+                if sname not in self.m3_rules:
+                    self.m3_rules[sname] = eng.empty_sheet_rules()
+                return self.m3_rules[sname]
+
+            def _refresh_col_widgets() -> None:
+                sname = active_sheet_var.get()
+                cols = self.m3_sheets.get(sname, [])
+                for cb in col_combos:
+                    cb["values"] = cols
+                    if cols and cb.get() not in cols:
+                        cb.set(cols[0])
+                for lb in comp_cols_lb:
+                    lb.delete(0, "end")
+                    for c in cols:
+                        lb.insert("end", c)
+                _refresh_rules_tree()
+
+            def _load_src(path: str) -> None:
+                try:
+                    info = eng.inspect_file_sheets(path, has_header=has_hdr_var.get())
+                    self.m3_sheets = info
+                    self.m3_rules = {s: eng.empty_sheet_rules() for s in info}
+                    names = list(info.keys())
+                    sheet_cb["values"] = names
+                    if names:
+                        active_sheet_var.set(names[0])
+                    out_dir_var.set(os.path.dirname(path) or os.getcwd())
+                    _refresh_col_widgets()
+                    self.status_var.set(f"Memuat {len(names)} sheet dari {os.path.basename(path)}.")
+                except Exception as exc:
+                    messagebox.showerror("Gagal Membaca File", str(exc))
+
+            self._add_file_row(tg, "File Sumber", in_var, 0, on_pick=_load_src)
+            ttk.Label(tg, text="Sheet Aktif", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            sheet_cb = ttk.Combobox(tg, textvariable=active_sheet_var, state="readonly")
+            sheet_cb.grid(row=1, column=1, sticky="ew", pady=4)
+            sheet_cb.bind("<<ComboboxSelected>>", lambda _e: _refresh_col_widgets())
+            ttk.Checkbutton(tg, text="Ada Header", variable=has_hdr_var, command=lambda: in_var.get() and _load_src(in_var.get())).grid(row=1, column=2, sticky="w", padx=(8, 0))
+
+            # Kartu 2: Rule builder (Notebook compact)
+            rb_card = self._make_card(page, "2. Tambah Aturan Validasi (Pilih Tab)")
+            nb = ttk.Notebook(rb_card)
+            nb.pack(fill="x")
+
+            # Tab 1: Unique / Required / Numeric
+            t1 = ttk.Frame(nb, style="Card.TFrame", padding=10)
+            nb.add(t1, text="Unique / Wajib / Angka")
+            ttk.Label(t1, text="Pilih Kolom:", style="Card.TLabel").grid(row=0, column=0, sticky="w", padx=(0, 8), pady=4)
+            cb_basic = ttk.Combobox(t1, textvariable=single_col_var, state="readonly", width=28)
+            cb_basic.grid(row=0, column=1, sticky="w", pady=4)
+            col_combos.append(cb_basic)
+
+            def _add_basic(kind: str) -> None:
+                sn, col = active_sheet_var.get(), single_col_var.get()
+                if not sn or not col:
+                    messagebox.showwarning("Pilih Sheet/Kolom", "Pilih file, sheet, dan kolom terlebih dahulu.")
+                    return
+                r = _ensure_sheet_rules(sn)
+                target = r[kind]
+                if col not in target:
+                    target.append(col)
+                _refresh_rules_tree()
+
+            bf = ttk.Frame(t1, style="Card.TFrame")
+            bf.grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 2))
+            ttk.Button(bf, text="+ Unique (Single)", style="Accent.TButton", command=lambda: _add_basic("unique_cols")).pack(side="left", padx=(0, 6))
+            ttk.Button(bf, text="+ Wajib Diisi (Required)", command=lambda: _add_basic("required_cols")).pack(side="left", padx=(0, 6))
+            ttk.Button(bf, text="+ Angka Murni (Numeric)", command=lambda: _add_basic("numeric_cols")).pack(side="left")
+
+            # Composite unique
+            ttk.Label(t1, text="Atau Multi-Kolom Unique (tahan Ctrl):", style="CardMuted.TLabel").grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 2))
+            lb_comp = tk.Listbox(t1, selectmode="multiple", height=4, bg=CARD_ALT, fg=TEXT, selectbackground="#194350", bd=0, highlightthickness=1, highlightbackground=BORDER, exportselection=False)
+            lb_comp.grid(row=3, column=0, columnspan=2, sticky="ew", pady=2)
+            comp_cols_lb.append(lb_comp)
+
+            def _add_comp_unique() -> None:
+                sn = active_sheet_var.get()
+                idxs = lb_comp.curselection()
+                cols = [lb_comp.get(i) for i in idxs]
+                if not sn or len(cols) < 2:
+                    messagebox.showwarning("Minimal 2 Kolom", "Pilih minimal 2 kolom untuk Composite Unique.")
+                    return
+                r = _ensure_sheet_rules(sn)
+                if cols not in r["composite_unique_rules"]:
+                    r["composite_unique_rules"].append(cols)
+                _refresh_rules_tree()
+
+            ttk.Button(t1, text="+ Tambah Composite Unique", command=_add_comp_unique).grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
+
+            # Tab 2: Length & Date
+            t2 = ttk.Frame(nb, style="Card.TFrame", padding=10)
+            nb.add(t2, text="Panjang & Tanggal")
+            ttk.Label(t2, text="Kolom Panjang:", style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=4)
+            cb_len = ttk.Combobox(t2, textvariable=len_col_var, state="readonly", width=22)
+            cb_len.grid(row=0, column=1, sticky="w", padx=6, pady=4)
+            col_combos.append(cb_len)
+            ttk.Combobox(t2, textvariable=len_mode_var, values=["exact", "max", "min"], state="readonly", width=10).grid(row=0, column=2, padx=4, pady=4)
+            ttk.Entry(t2, textvariable=len_val_var, width=8).grid(row=0, column=3, padx=4, pady=4)
+
+            def _add_len() -> None:
+                sn, col = active_sheet_var.get(), len_col_var.get()
+                if not sn or not col:
+                    return
+                try:
+                    val = int(len_val_var.get().strip())
+                    if val < 0:
+                        raise ValueError
+                except ValueError:
+                    messagebox.showwarning("Input Salah", "Panjang harus angka bulat >= 0.")
+                    return
+                _ensure_sheet_rules(sn)["length_rules"][col] = {"mode": len_mode_var.get(), "val": val}
+                _refresh_rules_tree()
+
+            ttk.Button(t2, text="+ Aturan Panjang", style="Accent.TButton", command=_add_len).grid(row=0, column=4, padx=8, pady=4)
+
+            ttk.Label(t2, text="Kolom Tanggal:", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=(10, 4))
+            cb_date = ttk.Combobox(t2, textvariable=date_col_var, state="readonly", width=22)
+            cb_date.grid(row=1, column=1, sticky="w", padx=6, pady=(10, 4))
+            col_combos.append(cb_date)
+            ttk.Combobox(t2, textvariable=date_fmt_var, values=["iso", "as400"], state="readonly", width=10).grid(row=1, column=2, padx=4, pady=(10, 4))
+
+            def _add_date() -> None:
+                sn, col = active_sheet_var.get(), date_col_var.get()
+                if not sn or not col:
+                    return
+                _ensure_sheet_rules(sn)["date_rules"][col] = date_fmt_var.get()
+                _refresh_rules_tree()
+
+            ttk.Button(t2, text="+ Aturan Tanggal", style="Accent.TButton", command=_add_date).grid(row=1, column=4, padx=8, pady=(10, 4))
+            ttk.Label(t2, text="iso = YYYYMMDD (8 digit)  |  as400 = CYYMMDD (7 digit, C=0/1)", style="CardMuted.TLabel").grid(row=2, column=0, columnspan=5, sticky="w", pady=(2, 0))
+
+            # Tab 3: Regex
+            t3 = ttk.Frame(nb, style="Card.TFrame", padding=10)
+            nb.add(t3, text="Pola Regex")
+            t3.columnconfigure(1, weight=1)
+            ttk.Label(t3, text="Kolom:", style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=4)
+            cb_reg = ttk.Combobox(t3, textvariable=regex_col_var, state="readonly", width=24)
+            cb_reg.grid(row=0, column=1, sticky="w", padx=6, pady=4)
+            col_combos.append(cb_reg)
+            ttk.Label(t3, text="Preset:", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            ttk.Combobox(t3, textvariable=regex_preset_var, values=list(eng.REGEX_PRESETS.keys()), state="readonly").grid(row=1, column=1, sticky="ew", padx=6, pady=4)
+            ttk.Label(t3, text="Custom Regex (opsional):", style="Card.TLabel").grid(row=2, column=0, sticky="w", pady=4)
+            ttk.Entry(t3, textvariable=regex_custom_var).grid(row=2, column=1, sticky="ew", padx=6, pady=4)
+
+            def _add_regex() -> None:
+                sn, col = active_sheet_var.get(), regex_col_var.get()
+                if not sn or not col:
+                    return
+                custom = regex_custom_var.get().strip()
+                if custom:
+                    pat, desc = custom, "Custom Regex"
+                else:
+                    pat, desc = eng.REGEX_PRESETS[regex_preset_var.get()]
+                try:
+                    re.compile(pat)
+                except re.error as exc:
+                    messagebox.showerror("Regex Tidak Valid", f"Pola regex error: {exc}")
+                    return
+                _ensure_sheet_rules(sn)["regex_rules"][col] = {"pattern": pat, "desc": desc}
+                regex_custom_var.set("")
+                _refresh_rules_tree()
+
+            ttk.Button(t3, text="+ Aturan Regex", style="Accent.TButton", command=_add_regex).grid(row=3, column=1, sticky="w", padx=6, pady=(6, 0))
+
+            # Tab 4: IF-THEN
+            t4 = ttk.Frame(nb, style="Card.TFrame", padding=10)
+            nb.add(t4, text="IF-THEN")
+            ttk.Label(t4, text="JIKA Kolom:", style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=4)
+            cb_ic = ttk.Combobox(t4, textvariable=ifthen_cond_col_var, state="readonly", width=20)
+            cb_ic.grid(row=0, column=1, padx=4, pady=4)
+            col_combos.append(cb_ic)
+            ttk.Combobox(t4, textvariable=ifthen_trig_var, values=["equals", "not_empty", "empty"], state="readonly", width=11).grid(row=0, column=2, padx=4, pady=4)
+            ttk.Entry(t4, textvariable=ifthen_cval_var, width=16).grid(row=0, column=3, padx=4, pady=4)
+
+            ttk.Label(t4, text="MAKA Kolom:", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            cb_it = ttk.Combobox(t4, textvariable=ifthen_targ_col_var, state="readonly", width=20)
+            cb_it.grid(row=1, column=1, padx=4, pady=4)
+            col_combos.append(cb_it)
+            ttk.Combobox(t4, textvariable=ifthen_act_var, values=["wajib_terisi", "harus_angka", "harus_sama_dengan"], state="readonly", width=18).grid(row=1, column=2, padx=4, pady=4)
+            ttk.Entry(t4, textvariable=ifthen_tval_var, width=16).grid(row=1, column=3, padx=4, pady=4)
+
+            def _add_ifthen() -> None:
+                sn = active_sheet_var.get()
+                cc, tc = ifthen_cond_col_var.get(), ifthen_targ_col_var.get()
+                if not sn or not cc or not tc:
+                    return
+                _ensure_sheet_rules(sn)["if_then_rules"].append({
+                    "cond_col": cc,
+                    "trigger_mode": ifthen_trig_var.get(),
+                    "cond_val": ifthen_cval_var.get().strip(),
+                    "target_col": tc,
+                    "action_mode": ifthen_act_var.get(),
+                    "target_val": ifthen_tval_var.get().strip(),
+                })
+                _refresh_rules_tree()
+
+            ttk.Button(t4, text="+ Aturan IF-THEN", style="Accent.TButton", command=_add_ifthen).grid(row=2, column=0, columnspan=4, sticky="w", pady=(6, 0))
+
+            # Tab 5: Enum / LOV
+            t5 = ttk.Frame(nb, style="Card.TFrame", padding=10)
+            nb.add(t5, text="Enum / LOV")
+            t5.columnconfigure(1, weight=1)
+
+            em_row = ttk.Frame(t5, style="Card.TFrame")
+            em_row.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 4))
+            ttk.Radiobutton(em_row, text="Input Manual (pisahkan koma)", value="manual", variable=enum_mode_var).pack(side="left", padx=(0, 12))
+            ttk.Radiobutton(em_row, text="Dari File Referensi (Excel/CSV/TXT)", value="file", variable=enum_mode_var).pack(side="left")
+
+            ttk.Label(t5, text="Kolom Target:", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            cb_ec = ttk.Combobox(t5, textvariable=enum_col_var, state="readonly", width=24)
+            cb_ec.grid(row=1, column=1, sticky="w", padx=4, pady=4)
+            col_combos.append(cb_ec)
+
+            ttk.Label(t5, text="Daftar Nilai (manual):", style="Card.TLabel").grid(row=2, column=0, sticky="w", pady=4)
+            ttk.Entry(t5, textvariable=enum_manual_var).grid(row=2, column=1, columnspan=2, sticky="ew", padx=4, pady=4)
+
+            def _load_ref(path: str) -> None:
+                try:
+                    info = eng.inspect_file_sheets(path, has_header=enum_ref_hdr_var.get())
+                    self.m3_ref_sheets = info
+                    rnames = list(info.keys())
+                    ref_sheet_cb["values"] = rnames
+                    if rnames:
+                        enum_ref_sheet_var.set(rnames[0])
+                        _fill_ref_cols()
+                except Exception as exc:
+                    messagebox.showerror("Gagal Membaca Referensi", str(exc))
+
+            def _fill_ref_cols() -> None:
+                rcols = self.m3_ref_sheets.get(enum_ref_sheet_var.get(), [])
+                ref_col_lb.delete(0, "end")
+                for c in rcols:
+                    ref_col_lb.insert("end", c)
+
+            ttk.Label(t5, text="File Referensi:", style="Card.TLabel").grid(row=3, column=0, sticky="w", pady=4)
+            ttk.Entry(t5, textvariable=enum_ref_file_var).grid(row=3, column=1, sticky="ew", padx=4, pady=4)
+            ttk.Button(t5, text="Pilih...", command=lambda: self._browse_file(enum_ref_file_var, on_pick=_load_ref)).grid(row=3, column=2, pady=4)
+
+            ttk.Label(t5, text="Sheet Referensi:", style="Card.TLabel").grid(row=4, column=0, sticky="w", pady=4)
+            ref_sheet_cb = ttk.Combobox(t5, textvariable=enum_ref_sheet_var, state="readonly")
+            ref_sheet_cb.grid(row=4, column=1, sticky="ew", padx=4, pady=4)
+            ref_sheet_cb.bind("<<ComboboxSelected>>", lambda _e: _fill_ref_cols())
+            ttk.Checkbutton(t5, text="Header", variable=enum_ref_hdr_var, command=lambda: enum_ref_file_var.get() and _load_ref(enum_ref_file_var.get())).grid(row=4, column=2, sticky="w")
+
+            ttk.Label(t5, text="Kolom Referensi (multi=Ctrl):", style="CardMuted.TLabel").grid(row=5, column=0, sticky="nw", pady=4)
+            ref_col_lb = tk.Listbox(t5, selectmode="multiple", height=3, bg=CARD_ALT, fg=TEXT, selectbackground="#194350", bd=0, highlightthickness=1, highlightbackground=BORDER, exportselection=False)
+            ref_col_lb.grid(row=5, column=1, columnspan=2, sticky="ew", padx=4, pady=4)
+
+            def _add_enum() -> None:
+                sn = active_sheet_var.get()
+                if not sn:
+                    return
+                if enum_mode_var.get() == "manual":
+                    col = enum_col_var.get()
+                    raw_vals = [x.strip() for x in enum_manual_var.get().split(",") if x.strip()]
+                    if not col or not raw_vals:
+                        messagebox.showwarning("Input Kurang", "Pilih kolom target dan isi nilai yang diizinkan (pisahkan koma).")
+                        return
+                    _ensure_sheet_rules(sn)["enum_rules"].append({
+                        "is_multi": False,
+                        "col_names": [col],
+                        "col_name": col,
+                        "allowed_set": set(raw_vals),
+                    })
+                    enum_manual_var.set("")
+                else:
+                    rfile = enum_ref_file_var.get().strip()
+                    rsheet = enum_ref_sheet_var.get().strip() or None
+                    rcols = [ref_col_lb.get(i) for i in ref_col_lb.curselection()]
+                    if not rfile or not rcols:
+                        messagebox.showwarning("Input Kurang", "Pilih file referensi dan minimal 1 kolom referensi.")
+                        return
+                    if len(rcols) == 1:
+                        target_cols = [enum_col_var.get() or rcols[0]]
+                        is_multi = False
+                        disp_name = target_cols[0]
+                    else:
+                        target_cols = rcols
+                        is_multi = True
+                        disp_name = f"Kombinasi [{', '.join(rcols)}]"
+                    try:
+                        allowed = eng.load_enum_reference_set(rfile, rsheet, rcols, has_header=enum_ref_hdr_var.get())
+                    except Exception as exc:
+                        messagebox.showerror("Gagal Memuat Referensi", str(exc))
+                        return
+                    _ensure_sheet_rules(sn)["enum_rules"].append({
+                        "is_multi": is_multi,
+                        "col_names": target_cols,
+                        "col_name": disp_name,
+                        "allowed_set": allowed,
+                    })
+                _refresh_rules_tree()
+
+            ttk.Button(t5, text="+ Aturan Enum / LOV", style="Accent.TButton", command=_add_enum).grid(row=6, column=1, sticky="w", padx=4, pady=(4, 0))
+
+            # Kartu 3: Daftar aturan aktif
+            list_card = self._make_card(page, "3. Daftar Aturan Aktif")
+            r_tree = ttk.Treeview(list_card, columns=("sheet", "jenis", "target", "detail"), show="headings", height=6)
+            for cid, text, w in (
+                ("sheet", "Sheet", 130),
+                ("jenis", "Jenis Aturan", 150),
+                ("target", "Kolom", 200),
+                ("detail", "Detail", 360),
+            ):
+                r_tree.heading(cid, text=text)
+                r_tree.column(cid, width=w, anchor="w")
+            r_tree.pack(fill="x", pady=(0, 6))
+
+            rule_meta: List[Tuple[str, str, Any]] = []
+
+            def _refresh_rules_tree() -> None:
+                for item in r_tree.get_children():
+                    r_tree.delete(item)
+                rule_meta.clear()
+                for sn, rd in self.m3_rules.items():
+                    for c in rd["unique_cols"]:
+                        r_tree.insert("", "end", values=(sn, "Unique (Single)", c, "Tidak boleh duplikat"))
+                        rule_meta.append((sn, "unique_cols", c))
+                    for cu in rd["composite_unique_rules"]:
+                        r_tree.insert("", "end", values=(sn, "Unique (Multi)", " + ".join(cu), "Kombinasi unik"))
+                        rule_meta.append((sn, "composite_unique_rules", cu))
+                    for c in rd["required_cols"]:
+                        r_tree.insert("", "end", values=(sn, "Required", c, "Wajib diisi"))
+                        rule_meta.append((sn, "required_cols", c))
+                    for c in rd["numeric_cols"]:
+                        r_tree.insert("", "end", values=(sn, "Numeric", c, "Harus angka murni"))
+                        rule_meta.append((sn, "numeric_cols", c))
+                    for c, info in rd["length_rules"].items():
+                        r_tree.insert("", "end", values=(sn, "Length", c, f"{info['mode']} {info['val']} karakter"))
+                        rule_meta.append((sn, "length_rules", c))
+                    for c, ftype in rd["date_rules"].items():
+                        r_tree.insert("", "end", values=(sn, "Date", c, f"Format {ftype.upper()}"))
+                        rule_meta.append((sn, "date_rules", c))
+                    for c, info in rd["regex_rules"].items():
+                        r_tree.insert("", "end", values=(sn, "Regex", c, f"{info['desc']} ({info['pattern']})"))
+                        rule_meta.append((sn, "regex_rules", c))
+                    for idx, it in enumerate(rd["if_then_rules"]):
+                        desc = f"IF {it['cond_col']} {it['trigger_mode']} '{it['cond_val']}' -> {it['action_mode']} '{it['target_val']}'"
+                        r_tree.insert("", "end", values=(sn, "IF-THEN", it["target_col"], desc))
+                        rule_meta.append((sn, "if_then_rules", idx))
+                    for idx, en in enumerate(rd["enum_rules"]):
+                        r_tree.insert("", "end", values=(sn, "Enum / LOV", en["col_name"], f"{len(en['allowed_set'])} nilai referensi"))
+                        rule_meta.append((sn, "enum_rules", idx))
+
+            def _del_selected_rule() -> None:
+                sel = r_tree.selection()
+                if not sel:
+                    return
+                pos = r_tree.index(sel[0])
+                sn, cat, key = rule_meta[pos]
+                rd = self.m3_rules[sn]
+                if cat in ("unique_cols", "composite_unique_rules", "required_cols", "numeric_cols"):
+                    if key in rd[cat]:
+                        rd[cat].remove(key)
+                elif cat in ("length_rules", "date_rules", "regex_rules"):
+                    rd[cat].pop(key, None)
+                elif cat in ("if_then_rules", "enum_rules"):
+                    if 0 <= key < len(rd[cat]):
+                        rd[cat].pop(key)
+                _refresh_rules_tree()
+
+            def _reset_sheet_rules() -> None:
+                sn = active_sheet_var.get()
+                if sn:
+                    self.m3_rules[sn] = eng.empty_sheet_rules()
+                    _refresh_rules_tree()
+
+            r_btns = ttk.Frame(list_card, style="Card.TFrame")
+            r_btns.pack(fill="x")
+            ttk.Button(r_btns, text="Hapus Aturan Dipilih", command=_del_selected_rule).pack(side="left", padx=(0, 6))
+            ttk.Button(r_btns, text="Reset Sheet Aktif", style="Danger.TButton", command=_reset_sheet_rules).pack(side="left")
+
+            # Kartu 4: Output & Eksekusi
+            run_card = self._make_card(page, "4. Mode Output & Jalankan Audit")
+            om = ttk.Frame(run_card, style="Card.TFrame")
+            om.pack(fill="x", pady=(0, 6))
+            ttk.Radiobutton(om, text="Layar Saja (Report Cepat)", value="report", variable=out_mode_var).pack(side="left", padx=(0, 14))
+            ttk.Radiobutton(om, text="Layar + Simpan Report .TXT", value="txt", variable=out_mode_var).pack(side="left", padx=(0, 14))
+            ttk.Radiobutton(om, text="Pisah Otomatis ke 2 File Excel (_lolos & _error_log)", value="excel", variable=out_mode_var).pack(side="left")
+
+            og = ttk.Frame(run_card, style="Card.TFrame")
+            og.pack(fill="x")
+            og.columnconfigure(1, weight=1)
+            ttk.Label(og, text="Prefix File Output", style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=4)
+            ttk.Entry(og, textvariable=out_prefix_var).grid(row=0, column=1, sticky="ew", pady=4)
+            self._add_file_row(og, "Folder Output", out_dir_var, 1, is_dir=True)
+
+            # Kartu 5: Hasil Audit
+            out_card = self._make_card(page, "Hasil Audit Validasi")
+            res_nb = ttk.Notebook(out_card)
+            res_nb.pack(fill="both", expand=True)
+
+            tab_rep = ttk.Frame(res_nb, style="Card.TFrame")
+            res_nb.add(tab_rep, text="Ringkasan Teks")
+            rep_box = self._make_log_box(tab_rep, height=11)
+
+            tab_err = ttk.Frame(res_nb, style="Card.TFrame")
+            res_nb.add(tab_err, text="Tabel Baris Error (maks. 500)")
+            err_tree = ttk.Treeview(tab_err, columns=("sheet", "baris", "alasan"), show="headings", height=10)
+            err_tree.heading("sheet", text="Sheet")
+            err_tree.heading("baris", text="Baris")
+            err_tree.heading("alasan", text="Keterangan Error")
+            err_tree.column("sheet", width=130, anchor="w")
+            err_tree.column("baris", width=70, anchor="center")
+            err_tree.column("alasan", width=650, anchor="w")
+            err_tree.pack(fill="both", expand=True)
+
+            def _on_done(r: Dict[str, Any]) -> None:
+                self.m3_last_result = r
+                self._log_to_text(rep_box, r["report_text"])
+                for item in err_tree.get_children():
+                    err_tree.delete(item)
+                for e in r["errors"][:500]:
+                    err_tree.insert("", "end", values=(e["sheet"], e["baris"], e["alasan"]))
+                extra = ""
+                if r["output_files"]:
+                    extra = " | Output: " + ", ".join(os.path.basename(f) for f in r["output_files"])
+                self.status_var.set(
+                    f"Audit selesai ({r['elapsed']:.2f} dtk): {r['total_rows']:,} baris dipindai, {r['error_rows']:,} error{extra}"
+                )
+
+            def _run_audit() -> None:
+                path = in_var.get().strip()
+                if not path:
+                    messagebox.showwarning("Input Kurang", "Pilih file sumber terlebih dahulu.")
+                    return
+                if not rule_meta:
+                    messagebox.showwarning("Aturan Kosong", "Tambahkan minimal 1 aturan validasi terlebih dahulu.")
+                    return
+                out_dir = out_dir_var.get().strip() or os.path.dirname(path)
+                self.last_output_dir = out_dir
+                # Snapshot deep copy aturan agar aman di thread background
+                rules_copy = {
+                    sn: {
+                        "unique_cols": list(rd["unique_cols"]),
+                        "composite_unique_rules": [list(x) for x in rd["composite_unique_rules"]],
+                        "required_cols": list(rd["required_cols"]),
+                        "numeric_cols": list(rd["numeric_cols"]),
+                        "length_rules": {k: dict(v) for k, v in rd["length_rules"].items()},
+                        "date_rules": dict(rd["date_rules"]),
+                        "regex_rules": {k: dict(v) for k, v in rd["regex_rules"].items()},
+                        "if_then_rules": [dict(x) for x in rd["if_then_rules"]],
+                        "enum_rules": [
+                            {**en, "col_names": list(en["col_names"]), "allowed_set": set(en["allowed_set"])}
+                            for en in rd["enum_rules"]
+                        ],
+                    }
+                    for sn, rd in self.m3_rules.items()
+                }
+                mode = out_mode_var.get()
+                prefix = out_prefix_var.get().strip()
+                hdr = has_hdr_var.get()
+
+                self._run_bg(
+                    "Menjalankan audit validasi lintas sheet...",
+                    lambda cb, ev: eng.validate_workbook(
+                        path, rules_copy, output_mode=mode, output_dir=out_dir,
+                        output_prefix=prefix, has_header=hdr, progress_cb=cb, cancel_event=ev,
+                    ),
+                    on_success=_on_done,
+                )
+
+            ttk.Button(run_card, text="Jalankan Audit Validasi", style="Accent.TButton", command=_run_audit).pack(anchor="e", pady=(10, 0))
+            return page
+
+        # =====================================================================
+        # MODUL 4: FILE CONVERTER
+        # =====================================================================
+        def _build_m4_converter(self) -> ttk.Frame:
+            page = ttk.Frame(self.page_container, style="Main.TFrame")
+            card = self._make_card(page, "Pengaturan Konversi File")
+            grid = ttk.Frame(card, style="Card.TFrame")
+            grid.pack(fill="x")
+            grid.columnconfigure(1, weight=1)
+
+            in_var = tk.StringVar()
+            sheet_var = tk.StringVar()
+            hdr_var = tk.BooleanVar(value=True)
+            fmt_var = tk.StringVar(value=FORMAT_LABELS["CSV_MIN"])
+            out_name_var = tk.StringVar(value="hasil_konversi")
+            out_dir_var = tk.StringVar(value=os.getcwd())
+
+            def _load(path: str) -> None:
+                try:
+                    names = list(eng.inspect_file_sheets(path, has_header=hdr_var.get()).keys())
+                    cb_sheet["values"] = names
+                    if names:
+                        sheet_var.set(names[0])
+                    out_dir_var.set(os.path.dirname(path) or os.getcwd())
+                except Exception as exc:
+                    messagebox.showerror("Gagal Membaca File", str(exc))
+
+            self._add_file_row(grid, "File Sumber", in_var, 0, on_pick=_load)
+            ttk.Label(grid, text="Sheet", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            cb_sheet = ttk.Combobox(grid, textvariable=sheet_var, state="readonly")
+            cb_sheet.grid(row=1, column=1, sticky="ew", pady=4)
+            ttk.Checkbutton(grid, text="Ada Header", variable=hdr_var, command=lambda: in_var.get() and _load(in_var.get())).grid(row=1, column=2, sticky="w", padx=(8, 0))
+            ttk.Label(grid, text="Format Tujuan", style="Card.TLabel").grid(row=2, column=0, sticky="w", pady=4)
+            ttk.Combobox(grid, textvariable=fmt_var, values=list(FORMAT_LABELS.values()), state="readonly").grid(row=2, column=1, sticky="ew", pady=4)
+            ttk.Label(grid, text="Nama File Output", style="Card.TLabel").grid(row=3, column=0, sticky="w", pady=4)
+            ttk.Entry(grid, textvariable=out_name_var).grid(row=3, column=1, sticky="ew", pady=4)
+            self._add_file_row(grid, "Folder Output", out_dir_var, 4, is_dir=True)
+
+            res_card = self._make_card(page, "Hasil Eksekusi")
+            log_box = self._make_log_box(res_card, height=6)
+
+            def _run() -> None:
+                path = in_var.get().strip()
+                if not path:
+                    messagebox.showwarning("Input Kurang", "Pilih file sumber terlebih dahulu.")
+                    return
+                out_dir = out_dir_var.get().strip() or os.path.dirname(path)
+                self.last_output_dir = out_dir
+                fmt = self._parse_fmt(fmt_var.get())
+                sname = sheet_var.get().strip() or None
+                oname = out_name_var.get().strip()
+                hdr = hdr_var.get()
+                self._run_bg(
+                    "Mengonversi file...",
+                    lambda _cb, ev: eng.convert_file(path, sname, fmt, out_dir, oname, has_header=hdr, cancel_event=ev),
+                    on_success=lambda r: (
+                        self.status_var.set(f"Konversi selesai dalam {r['elapsed']:.2f} dtk."),
+                        self._log_to_text(
+                            log_box,
+                            f"[OK] Total baris  : {r['total_rows']:,}\n"
+                            f"[OK] Waktu proses : {r['elapsed']:.2f} detik\n"
+                            f"[OK] Output       : {r['output_file']}",
+                        ),
+                    ),
+                    indeterminate=True,
+                )
+
+            ttk.Button(card, text="Konversi Sekarang", style="Accent.TButton", command=_run).pack(anchor="e", pady=(10, 0))
+            return page
+
+        # =====================================================================
+        # MODUL 5: DATA PROFILER
+        # =====================================================================
+        def _build_m5_profiler(self) -> ttk.Frame:
+            page = ttk.Frame(self.page_container, style="Main.TFrame")
+            card = self._make_card(page, "Cek Kesehatan File (Medical Check-Up)")
+            grid = ttk.Frame(card, style="Card.TFrame")
+            grid.pack(fill="x")
+            grid.columnconfigure(1, weight=1)
+
+            in_var = tk.StringVar()
+            sheet_var = tk.StringVar(value="(Semua Sheet)")
+            hdr_var = tk.BooleanVar(value=True)
+
+            def _load(path: str) -> None:
+                try:
+                    names = list(eng.inspect_file_sheets(path, has_header=hdr_var.get()).keys())
+                    cb_sheet["values"] = ["(Semua Sheet)"] + names
+                    sheet_var.set("(Semua Sheet)")
+                except Exception as exc:
+                    messagebox.showerror("Gagal Membaca File", str(exc))
+
+            self._add_file_row(grid, "File Sumber", in_var, 0, on_pick=_load)
+            ttk.Label(grid, text="Sheet", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            cb_sheet = ttk.Combobox(grid, textvariable=sheet_var, values=["(Semua Sheet)"], state="readonly")
+            cb_sheet.grid(row=1, column=1, sticky="ew", pady=4)
+            ttk.Checkbutton(grid, text="Ada Header", variable=hdr_var, command=lambda: in_var.get() and _load(in_var.get())).grid(row=1, column=2, sticky="w", padx=(8, 0))
+
+            res_card = self._make_card(page, "Hasil Profiling Kolom")
+            cols = ("sheet", "no", "kolom", "terisi", "kosong", "unik", "spasi", "status")
+            tree = ttk.Treeview(res_card, columns=cols, show="headings", height=13)
+            for cid, text, w, anc in (
+                ("sheet", "Sheet", 110, "w"),
+                ("no", "No", 42, "center"),
+                ("kolom", "Nama Kolom", 200, "w"),
+                ("terisi", "Terisi %", 85, "center"),
+                ("kosong", "Kosong", 75, "center"),
+                ("unik", "Unik", 75, "center"),
+                ("spasi", "Spasi Ekstra", 90, "center"),
+                ("status", "Status", 160, "w"),
+            ):
+                tree.heading(cid, text=text)
+                tree.column(cid, width=w, anchor=anc)
+            tree.tag_configure("ok", foreground=OK)
+            tree.tag_configure("warn", foreground=WARN)
+            tree.tag_configure("err", foreground=ERR)
+            tree.pack(fill="both", expand=True)
+
+            def _run() -> None:
+                path = in_var.get().strip()
+                if not path:
+                    messagebox.showwarning("Input Kurang", "Pilih file sumber terlebih dahulu.")
+                    return
+                sel_sheet = None if sheet_var.get() == "(Semua Sheet)" else sheet_var.get()
+                hdr = hdr_var.get()
+
+                def _done(r: Dict[str, Any]) -> None:
+                    self.m5_last_result = r
+                    for item in tree.get_children():
+                        tree.delete(item)
+                    for sname, sdata in r["sheets"].items():
+                        for m in sdata["metrics"]:
+                            tag = "ok" if m["status"] == "Sehat" else ("err" if m["status"] == "Banyak Kosong" else "warn")
+                            tree.insert(
+                                "", "end",
+                                values=(
+                                    sname, m["no"], m["col_name"], f"{m['completeness']:.1f}%",
+                                    f"{m['empty']:,}", f"{m['unique']:,}", f"{m['whitespace_count']:,}", m["status"],
+                                ),
+                                tags=(tag,),
+                            )
+                    self.status_var.set(f"Profiling selesai ({r['elapsed']:.2f} dtk) — {len(r['sheets'])} sheet dianalisis.")
+
+                self._run_bg(
+                    "Menganalisis kualitas data...",
+                    lambda _cb, ev: eng.profile_file(path, sheet_name=sel_sheet, has_header=hdr, cancel_event=ev),
+                    on_success=_done,
+                    indeterminate=True,
+                )
+
+            def _export_csv() -> None:
+                if not self.m5_last_result:
+                    messagebox.showinfo("Belum Ada Data", "Jalankan profiling terlebih dahulu.")
+                    return
+                dest = filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV", "*.csv"), ("TXT", "*.txt")])
+                if not dest:
+                    return
+                with open(dest, "w", encoding="utf-8", newline="") as f:
+                    w = csv.writer(f)
+                    w.writerow(["Sheet", "No", "Kolom", "Terisi", "Kosong", "Kelengkapan_Persen", "Unik", "Spasi_Ekstra", "Status"])
+                    for sname, sdata in self.m5_last_result["sheets"].items():
+                        for m in sdata["metrics"]:
+                            w.writerow([sname, m["no"], m["col_name"], m["filled"], m["empty"], f"{m['completeness']:.2f}", m["unique"], m["whitespace_count"], m["status"]])
+                self.last_output_dir = os.path.dirname(dest)
+                self.status_var.set(f"Laporan profiling disimpan: {os.path.basename(dest)}")
+
+            btn_bar = ttk.Frame(card, style="Card.TFrame")
+            btn_bar.pack(anchor="e", pady=(10, 0))
+            ttk.Button(btn_bar, text="Ekspor Laporan CSV", command=_export_csv).pack(side="left", padx=(0, 8))
+            ttk.Button(btn_bar, text="Jalankan Profiling", style="Accent.TButton", command=_run).pack(side="left")
+            return page
+
+        # =====================================================================
+        # MODUL 6: DATA SEARCHER
+        # =====================================================================
+        def _build_m6_searcher(self) -> ttk.Frame:
+            page = ttk.Frame(self.page_container, style="Main.TFrame")
+            card = self._make_card(page, "Pencarian Cepat Tanpa Buka Excel")
+            grid = ttk.Frame(card, style="Card.TFrame")
+            grid.pack(fill="x")
+            grid.columnconfigure(1, weight=1)
+
+            in_var = tk.StringVar()
+            sheet_var = tk.StringVar()
+            scope_var = tk.StringVar(value="(Semua Kolom)")
+            kw_var = tk.StringVar()
+            hdr_var = tk.BooleanVar(value=True)
+            sheets_cache: Dict[str, List[str]] = {}
+
+            def _update_cols() -> None:
+                cols = sheets_cache.get(sheet_var.get(), [])
+                cb_scope["values"] = ["(Semua Kolom)"] + cols
+                scope_var.set("(Semua Kolom)")
+
+            def _load(path: str) -> None:
+                try:
+                    info = eng.inspect_file_sheets(path, has_header=hdr_var.get())
+                    sheets_cache.clear()
+                    sheets_cache.update(info)
+                    names = list(info.keys())
+                    cb_sheet["values"] = names
+                    if names:
+                        sheet_var.set(names[0])
+                    _update_cols()
+                except Exception as exc:
+                    messagebox.showerror("Gagal Membaca File", str(exc))
+
+            self._add_file_row(grid, "File Sumber", in_var, 0, on_pick=_load)
+            ttk.Label(grid, text="Sheet", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            cb_sheet = ttk.Combobox(grid, textvariable=sheet_var, state="readonly")
+            cb_sheet.grid(row=1, column=1, sticky="ew", pady=4)
+            cb_sheet.bind("<<ComboboxSelected>>", lambda _e: _update_cols())
+            ttk.Checkbutton(grid, text="Ada Header", variable=hdr_var, command=lambda: in_var.get() and _load(in_var.get())).grid(row=1, column=2, sticky="w", padx=(8, 0))
+
+            ttk.Label(grid, text="Target Kolom", style="Card.TLabel").grid(row=2, column=0, sticky="w", pady=4)
+            cb_scope = ttk.Combobox(grid, textvariable=scope_var, values=["(Semua Kolom)"], state="readonly")
+            cb_scope.grid(row=2, column=1, sticky="ew", pady=4)
+
+            ttk.Label(grid, text="Kata Kunci", style="Card.TLabel").grid(row=3, column=0, sticky="w", pady=4)
+            kw_entry = ttk.Entry(grid, textvariable=kw_var)
+            kw_entry.grid(row=3, column=1, sticky="ew", pady=4)
+
+            res_card = self._make_card(page, "Hasil Pencarian")
+            res_tree = ttk.Treeview(res_card, columns=("baris", "isi"), show="headings", height=9)
+            res_tree.heading("baris", text="No Baris")
+            res_tree.heading("isi", text="Ringkasan Data")
+            res_tree.column("baris", width=80, anchor="center")
+            res_tree.column("isi", width=760, anchor="w")
+            res_tree.pack(fill="x", pady=(0, 8))
+
+            detail_box = self._make_log_box(res_card, height=6)
+
+            def _on_select(_e: Any) -> None:
+                sel = res_tree.selection()
+                if not sel or not self.m6_last_result:
+                    return
+                idx = res_tree.index(sel[0])
+                hdrs = self.m6_last_result["headers"]
+                r_num, r_data = self.m6_last_result["matches"][idx]
+                lines = [f"BARIS #{r_num}"] + [f"  {hdrs[i] if i < len(hdrs) else f'Kol_{i+1}':<20}: {v}" for i, v in enumerate(r_data)]
+                self._log_to_text(detail_box, "\n".join(lines))
+
+            res_tree.bind("<<TreeviewSelect>>", _on_select)
+
+            def _run() -> None:
+                path = in_var.get().strip()
+                kw = kw_var.get().strip()
+                if not path or not kw:
+                    messagebox.showwarning("Input Kurang", "Pilih file sumber dan masukkan kata kunci pencarian.")
+                    return
+                sname = sheet_var.get().strip() or None
+                tcol = None if scope_var.get() == "(Semua Kolom)" else scope_var.get()
+                hdr = hdr_var.get()
+
+                def _done(r: Dict[str, Any]) -> None:
+                    self.m6_last_result = r
+                    for item in res_tree.get_children():
+                        res_tree.delete(item)
+                    for rnum, rdata in r["matches"]:
+                        res_tree.insert("", "end", values=(rnum, " | ".join(str(x) for x in rdata)))
+                    self._log_to_text(detail_box, "Klik salah satu baris di atas untuk melihat detail lengkap per kolom." if r["matches"] else "Tidak ada data yang cocok.")
+                    trunc = " (menampilkan 500 pertama)" if r["truncated"] else ""
+                    self.status_var.set(f"Ditemukan {r['total_matches']:,} baris cocok{trunc} dalam {r['elapsed']:.2f} dtk.")
+
+                self._run_bg(
+                    "Mencari data...",
+                    lambda _cb, ev: eng.search_rows(path, sname, kw, target_column=tcol, has_header=hdr, cancel_event=ev),
+                    on_success=_done,
+                    indeterminate=True,
+                )
+
+            def _export() -> None:
+                if not self.m6_last_result or not self.m6_last_result["matches"]:
+                    messagebox.showinfo("Kosong", "Belum ada hasil pencarian untuk diekspor.")
+                    return
+                dest = filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV", "*.csv")])
+                if not dest:
+                    return
+                with open(dest, "w", encoding="utf-8", newline="") as f:
+                    w = csv.writer(f)
+                    w.writerow(["No_Baris"] + self.m6_last_result["headers"])
+                    for rnum, rdata in self.m6_last_result["matches"]:
+                        w.writerow([rnum] + rdata)
+                self.last_output_dir = os.path.dirname(dest)
+                self.status_var.set(f"Hasil pencarian disimpan: {os.path.basename(dest)}")
+
+            kw_entry.bind("<Return>", lambda _e: _run())
+            btn_bar = ttk.Frame(card, style="Card.TFrame")
+            btn_bar.pack(anchor="e", pady=(10, 0))
+            ttk.Button(btn_bar, text="Ekspor Hasil CSV", command=_export).pack(side="left", padx=(0, 8))
+            ttk.Button(btn_bar, text="Cari Sekarang", style="Accent.TButton", command=_run).pack(side="left")
+            return page
+
+        # =====================================================================
+        # MODUL 7: WHITESPACE SANITIZER
+        # =====================================================================
+        def _build_m7_sanitizer(self) -> ttk.Frame:
+            page = ttk.Frame(self.page_container, style="Main.TFrame")
+            card = self._make_card(page, "1. Deteksi Kolom Berspasi Ekstra")
+            grid = ttk.Frame(card, style="Card.TFrame")
+            grid.pack(fill="x")
+            grid.columnconfigure(1, weight=1)
+
+            in_var = tk.StringVar()
+            sheet_var = tk.StringVar()
+            hdr_var = tk.BooleanVar(value=True)
+            fmt_var = tk.StringVar(value=FORMAT_LABELS["XLSX"])
+            out_name_var = tk.StringVar(value="data_bersih")
+            out_dir_var = tk.StringVar(value=os.getcwd())
+
+            def _load(path: str) -> None:
+                try:
+                    names = list(eng.inspect_file_sheets(path, has_header=hdr_var.get()).keys())
+                    cb_sheet["values"] = names
+                    if names:
+                        sheet_var.set(names[0])
+                    out_dir_var.set(os.path.dirname(path) or os.getcwd())
+                except Exception as exc:
+                    messagebox.showerror("Gagal Membaca File", str(exc))
+
+            self._add_file_row(grid, "File Sumber", in_var, 0, on_pick=_load)
+            ttk.Label(grid, text="Sheet", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            cb_sheet = ttk.Combobox(grid, textvariable=sheet_var, state="readonly")
+            cb_sheet.grid(row=1, column=1, sticky="ew", pady=4)
+            ttk.Checkbutton(grid, text="Ada Header", variable=hdr_var, command=lambda: in_var.get() and _load(in_var.get())).grid(row=1, column=2, sticky="w", padx=(8, 0))
+
+            an_card = self._make_card(page, "2. Pilih Kolom yang Akan Dibersihkan (Ctrl / Shift untuk multi-pilih)")
+            tree = ttk.Treeview(an_card, columns=("no", "kolom", "dirty", "status"), show="headings", height=9, selectmode="extended")
+            for cid, text, w, anc in (
+                ("no", "No", 50, "center"),
+                ("kolom", "Nama Kolom", 280, "w"),
+                ("dirty", "Sel Spasi Ekstra", 140, "center"),
+                ("status", "Status", 180, "w"),
+            ):
+                tree.heading(cid, text=text)
+                tree.column(cid, width=w, anchor=anc)
+            tree.tag_configure("dirty", foreground=WARN)
+            tree.tag_configure("clean", foreground=OK)
+            tree.pack(fill="x", pady=(0, 6))
+
+            dirty_items: List[str] = []
+
+            def _analyze() -> None:
+                path = in_var.get().strip()
+                if not path:
+                    messagebox.showwarning("Input Kurang", "Pilih file sumber terlebih dahulu.")
+                    return
+                sname = sheet_var.get().strip() or None
+                hdr = hdr_var.get()
+
+                def _done(r: Dict[str, Any]) -> None:
+                    for item in tree.get_children():
+                        tree.delete(item)
+                    dirty_items.clear()
+                    for m in r["analysis"]:
+                        tag = "dirty" if m["dirty_count"] > 0 else "clean"
+                        st = "Perlu Dibersihkan" if m["dirty_count"] > 0 else "Bersih"
+                        iid = tree.insert("", "end", values=(m["no"], m["col_name"], f"{m['dirty_count']:,}", st), tags=(tag,))
+                        if m["dirty_count"] > 0:
+                            dirty_items.append(iid)
+                    tree.selection_set(dirty_items)
+                    self.status_var.set(f"Analisis selesai ({r['elapsed']:.2f} dtk): {len(dirty_items)} kolom mengandung spasi ekstra.")
+
+                self._run_bg(
+                    "Mendeteksi spasi ekstra...",
+                    lambda _cb, ev: eng.analyze_whitespace(path, sname, has_header=hdr, cancel_event=ev),
+                    on_success=_done,
+                    indeterminate=True,
+                )
+
+            sel_bar = ttk.Frame(an_card, style="Card.TFrame")
+            sel_bar.pack(fill="x")
+            ttk.Button(sel_bar, text="Pilih Semua Kolom Kotor", command=lambda: tree.selection_set(dirty_items)).pack(side="left", padx=(0, 6))
+            ttk.Button(sel_bar, text="Pilih Semua Kolom", command=lambda: tree.selection_set(tree.get_children())).pack(side="left")
+            ttk.Button(card, text="Analisis Spasi Sekarang", style="Accent.TButton", command=_analyze).pack(anchor="e", pady=(8, 0))
+
+            out_card = self._make_card(page, "3. Eksekusi Pembersihan & Simpan")
+            og = ttk.Frame(out_card, style="Card.TFrame")
+            og.pack(fill="x")
+            og.columnconfigure(1, weight=1)
+            ttk.Label(og, text="Format Output", style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=4)
+            ttk.Combobox(og, textvariable=fmt_var, values=list(FORMAT_LABELS.values()), state="readonly").grid(row=0, column=1, sticky="ew", pady=4)
+            ttk.Label(og, text="Nama File Output", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            ttk.Entry(og, textvariable=out_name_var).grid(row=1, column=1, sticky="ew", pady=4)
+            self._add_file_row(og, "Folder Output", out_dir_var, 2, is_dir=True)
+
+            def _clean() -> None:
+                path = in_var.get().strip()
+                if not path:
+                    messagebox.showwarning("Input Kurang", "Pilih file sumber terlebih dahulu.")
+                    return
+                selected = [tree.item(iid, "values")[1] for iid in tree.selection()]
+                if not selected:
+                    messagebox.showwarning("Pilih Kolom", "Pilih minimal 1 kolom pada tabel di atas.")
+                    return
+                out_dir = out_dir_var.get().strip() or os.path.dirname(path)
+                self.last_output_dir = out_dir
+                fmt = self._parse_fmt(fmt_var.get())
+                sname = sheet_var.get().strip() or None
+                oname = out_name_var.get().strip()
+                hdr = hdr_var.get()
+
+                self._run_bg(
+                    "Membersihkan spasi ekstra...",
+                    lambda _cb, ev: eng.sanitize_whitespace(path, sname, selected, fmt, out_dir, oname, has_header=hdr, cancel_event=ev),
+                    on_success=lambda r: (
+                        self.status_var.set(f"Selesai ({r['elapsed']:.2f} dtk): {r['cleaned_cells']:,} sel dibersihkan -> {os.path.basename(r['output_file'])}"),
+                        messagebox.showinfo("Berhasil Dibersihkan", f"{r['cleaned_cells']:,} sel spasi sampah berhasil dirapikan.\nFile: {r['output_file']}"),
+                    ),
+                    indeterminate=True,
+                )
+
+            ttk.Button(out_card, text="Bersihkan & Simpan File", style="Accent.TButton", command=_clean).pack(anchor="e", pady=(10, 0))
+            return page
+
+        # =====================================================================
+        # HELPER TEMPLATE MANAGER (Dipakai Modul 8 & 9)
+        # =====================================================================
+        def _load_templates_safe(self) -> Dict[str, Dict[str, Any]]:
+            if not eng.OPENPYXL_AVAILABLE:
+                messagebox.showerror("openpyxl Belum Terpasang", "Pasang openpyxl terlebih dahulu untuk memakai config_master.xlsx.")
+                return {}
+            try:
+                self.master_config = eng.load_master_config()
+            except Exception as exc:
+                messagebox.showerror("Gagal Memuat Template", str(exc))
+            return self.master_config
+
+        def _build_template_picker(self, parent: tk.Widget, group_var: tk.StringVar, on_change: Optional[Callable[[], None]] = None) -> Callable[[], None]:
+            bar = ttk.Frame(parent, style="Card.TFrame")
+            bar.pack(fill="x", pady=(0, 6))
+            ttk.Label(bar, text="Template:", style="Card.TLabel").pack(side="left", padx=(0, 6))
+            cb = ttk.Combobox(bar, textvariable=group_var, state="readonly", width=36)
+            cb.pack(side="left", padx=(0, 6))
+
+            def _refresh() -> None:
+                self._load_templates_safe()
+                gids = list(self.master_config.keys())
+                cb["values"] = gids
+                if gids and group_var.get() not in gids:
+                    group_var.set(gids[0])
+                if on_change:
+                    on_change()
+
+            def _add() -> None:
+                self._load_templates_safe()
+                dlg = TemplateDialog(self.root, "Tambah Template Fixed-Width")
+                self.root.wait_window(dlg)
+                if dlg.result:
+                    gid, ginfo = dlg.result
+                    if gid in self.master_config:
+                        messagebox.showwarning("Sudah Ada", f"Group ID '{gid}' sudah terdaftar.")
+                        return
+                    self.master_config[gid] = ginfo
+                    eng.save_master_config(self.master_config)
+                    group_var.set(gid)
+                    _refresh()
+
+            def _edit() -> None:
+                gid = group_var.get()
+                if not gid or gid not in self.master_config:
+                    return
+                dlg = TemplateDialog(self.root, f"Edit Template: {gid}", gid, self.master_config[gid], edit_mode=True)
+                self.root.wait_window(dlg)
+                if dlg.result:
+                    _, ginfo = dlg.result
+                    self.master_config[gid] = ginfo
+                    eng.save_master_config(self.master_config)
+                    _refresh()
+
+            def _delete() -> None:
+                gid = group_var.get()
+                if not gid or gid not in self.master_config:
+                    return
+                if messagebox.askyesno("Hapus Template", f"Hapus template '{gid}' dari config_master.xlsx?"):
+                    self.master_config.pop(gid, None)
+                    eng.save_master_config(self.master_config)
+                    group_var.set("")
+                    _refresh()
+
+            cb.bind("<<ComboboxSelected>>", lambda _e: on_change() if on_change else None)
+            ttk.Button(bar, text="Muat", command=_refresh).pack(side="left", padx=2)
+            ttk.Button(bar, text="+ Baru", command=_add).pack(side="left", padx=2)
+            ttk.Button(bar, text="Edit", command=_edit).pack(side="left", padx=2)
+            ttk.Button(bar, text="Hapus", style="Danger.TButton", command=_delete).pack(side="left", padx=2)
+            return _refresh
+
+        # =====================================================================
+        # MODUL 8: FIXED-WIDTH SPLITTER (MID)
+        # =====================================================================
+        def _build_m8_fw_splitter(self) -> ttk.Frame:
+            page = ttk.Frame(self.page_container, style="Main.TFrame")
+            tpl_card = self._make_card(page, "1. Template Fixed-Width (config_master.xlsx)")
+            group_var = tk.StringVar()
+            tpl_info_var = tk.StringVar(value="Klik 'Muat' untuk membaca template dari config_master.xlsx.")
+            ttk.Label(tpl_card, textvariable=tpl_info_var, style="CardMuted.TLabel").pack(anchor="w")
+
+            def _on_tpl_change() -> None:
+                gid = group_var.get()
+                g = self.master_config.get(gid)
+                if g:
+                    total = sum(r["length"] for r in g["kolom_rules"])
+                    cols_str = ", ".join(f"{r['kolom']}({r['length']})" for r in g["kolom_rules"])
+                    tpl_info_var.set(f"{g['nama_group']} — Total {total} karakter: {cols_str}")
+                else:
+                    tpl_info_var.set("Belum ada template dipilih.")
+
+            self._build_template_picker(tpl_card, group_var, on_change=_on_tpl_change)
+
+            src_card = self._make_card(page, "2. File Sumber & Pengaturan Potong")
+            grid = ttk.Frame(src_card, style="Card.TFrame")
+            grid.pack(fill="x")
+            grid.columnconfigure(1, weight=1)
+
+            in_var = tk.StringVar()
+            sheet_var = tk.StringVar()
+            src_col_var = tk.StringVar()
+            single_raw_var = tk.BooleanVar(value=True)
+            has_hdr_var = tk.BooleanVar(value=False)
+            inc_orig_var = tk.BooleanVar(value=False)
+            inc_hdr_var = tk.BooleanVar(value=True)
+            trim_var = tk.BooleanVar(value=False)
+            fmt_var = tk.StringVar(value=FORMAT_LABELS["XLSX"])
+            out_name_var = tk.StringVar()
+            out_dir_var = tk.StringVar(value=os.getcwd())
+            s_cache: Dict[str, List[str]] = {}
+
+            def _upd_src_cols() -> None:
+                cols = s_cache.get(sheet_var.get(), [])
+                cb_scol["values"] = cols
+                if cols:
+                    src_col_var.set(cols[0])
+
+            def _load(path: str) -> None:
+                try:
+                    info = eng.inspect_file_sheets(path, has_header=has_hdr_var.get(), single_column_raw=single_raw_var.get())
+                    s_cache.clear()
+                    s_cache.update(info)
+                    names = list(info.keys())
+                    cb_sheet["values"] = names
+                    if names:
+                        sheet_var.set(names[0])
+                    _upd_src_cols()
+                    out_dir_var.set(os.path.dirname(path) or os.getcwd())
+                except Exception as exc:
+                    messagebox.showerror("Gagal Membaca File", str(exc))
+
+            self._add_file_row(grid, "File Sumber", in_var, 0, on_pick=_load)
+            ttk.Label(grid, text="Sheet", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            cb_sheet = ttk.Combobox(grid, textvariable=sheet_var, state="readonly")
+            cb_sheet.grid(row=1, column=1, sticky="ew", pady=4)
+            cb_sheet.bind("<<ComboboxSelected>>", lambda _e: _upd_src_cols())
+            ttk.Label(grid, text="Kolom String", style="Card.TLabel").grid(row=2, column=0, sticky="w", pady=4)
+            cb_scol = ttk.Combobox(grid, textvariable=src_col_var, state="readonly")
+            cb_scol.grid(row=2, column=1, sticky="ew", pady=4)
+
+            opts = ttk.Frame(src_card, style="Card.TFrame")
+            opts.pack(fill="x", pady=6)
+            ttk.Checkbutton(opts, text="Mode Raw 1 Kolom (file TXT/DAT/PRN)", variable=single_raw_var, command=lambda: in_var.get() and _load(in_var.get())).pack(side="left", padx=(0, 12))
+            ttk.Checkbutton(opts, text="Ada Header", variable=has_hdr_var, command=lambda: in_var.get() and _load(in_var.get())).pack(side="left", padx=(0, 12))
+            ttk.Checkbutton(opts, text="Sertakan Kolom Asli", variable=inc_orig_var).pack(side="left", padx=(0, 12))
+            ttk.Checkbutton(opts, text="Tulis Header", variable=inc_hdr_var).pack(side="left", padx=(0, 12))
+            ttk.Checkbutton(opts, text="Trim Spasi Hasil", variable=trim_var).pack(side="left")
+
+            og = ttk.Frame(src_card, style="Card.TFrame")
+            og.pack(fill="x", pady=(4, 0))
+            og.columnconfigure(1, weight=1)
+            ttk.Label(og, text="Format Output", style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=4)
+            ttk.Combobox(og, textvariable=fmt_var, values=list(FORMAT_LABELS.values()), state="readonly").grid(row=0, column=1, sticky="ew", pady=4)
+            ttk.Label(og, text="Nama Output (opsional)", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            ttk.Entry(og, textvariable=out_name_var).grid(row=1, column=1, sticky="ew", pady=4)
+            self._add_file_row(og, "Folder Output", out_dir_var, 2, is_dir=True)
+
+            res_card = self._make_card(page, "Preview Hasil Potong (5 Baris Pertama)")
+            log_box = self._make_log_box(res_card, height=8)
+
+            def _run() -> None:
+                gid = group_var.get()
+                if not gid or gid not in self.master_config:
+                    messagebox.showwarning("Template Belum Dipilih", "Klik 'Muat' lalu pilih template fixed-width.")
+                    return
+                path = in_var.get().strip()
+                if not path:
+                    messagebox.showwarning("Input Kurang", "Pilih file sumber terlebih dahulu.")
+                    return
+                out_dir = out_dir_var.get().strip() or os.path.dirname(path)
+                self.last_output_dir = out_dir
+                rules = [dict(r) for r in self.master_config[gid]["kolom_rules"]]
+                fmt = self._parse_fmt(fmt_var.get())
+                self._run_bg(
+                    "Memotong fixed-width...",
+                    lambda _cb, ev: eng.split_fixed_width(
+                        path, sheet_var.get() or None, src_col_var.get(), gid, rules, fmt,
+                        out_dir, out_name_var.get().strip(),
+                        has_header=has_hdr_var.get(), single_column_raw=single_raw_var.get(),
+                        include_original=inc_orig_var.get(), include_header=inc_hdr_var.get(),
+                        trim_parts=trim_var.get(), cancel_event=ev,
+                    ),
+                    on_success=lambda r: (
+                        self.status_var.set(f"Selesai ({r['elapsed']:.2f} dtk): {r['total_rows']:,} baris dipotong."),
+                        self._log_to_text(
+                            log_box,
+                            f"[OK] Output : {r['output_file']}\n"
+                            f"[OK] Header : {' | '.join(r['headers'])}\n\n"
+                            + "\n".join(f"  {i}. {' | '.join(repr(x) for x in row)}" for i, row in enumerate(r["preview"], 1)),
+                        ),
+                    ),
+                    indeterminate=True,
+                )
+
+            ttk.Button(src_card, text="Pecah Fixed-Width Sekarang", style="Accent.TButton", command=_run).pack(anchor="e", pady=(10, 0))
+            return page
+
+        # =====================================================================
+        # MODUL 9: FIXED-WIDTH BUILDER (CONCAT)
+        # =====================================================================
+        def _build_m9_fw_builder(self) -> ttk.Frame:
+            page = ttk.Frame(self.page_container, style="Main.TFrame")
+            tpl_card = self._make_card(page, "1. Template Fixed-Width (config_master.xlsx)")
+            group_var = tk.StringVar()
+            mapping_vars: List[Tuple[Dict[str, Any], tk.StringVar]] = []
+            src_headers: List[str] = []
+
+            map_holder = ttk.Frame(page, style="Main.TFrame")
+
+            src_card = self._make_card(page, "2. File Sumber & Sheet")
+            sg = ttk.Frame(src_card, style="Card.TFrame")
+            sg.pack(fill="x")
+            sg.columnconfigure(1, weight=1)
+
+            in_var = tk.StringVar()
+            sheet_var = tk.StringVar()
+            has_hdr_var = tk.BooleanVar(value=True)
+            inc_orig_var = tk.BooleanVar(value=False)
+            inc_hdr_var = tk.BooleanVar(value=False)
+            fmt_var = tk.StringVar(value=FORMAT_LABELS["TXT"])
+            out_name_var = tk.StringVar()
+            out_dir_var = tk.StringVar(value=os.getcwd())
+            s_cache: Dict[str, List[str]] = {}
+
+            map_card = self._make_card(map_holder, "3. Pemetaan Kolom ke Template (CONCAT + Right-Padding Spasi)")
+            map_grid = ttk.Frame(map_card, style="Card.TFrame")
+            map_grid.pack(fill="x")
+            map_holder.pack(fill="x")
+
+            def _rebuild_mapping() -> None:
+                for w in map_grid.winfo_children():
+                    w.destroy()
+                mapping_vars.clear()
+                gid = group_var.get()
+                g = self.master_config.get(gid)
+                if not g:
+                    ttk.Label(map_grid, text="Klik 'Muat' lalu pilih template untuk mengatur pemetaan kolom.", style="CardMuted.TLabel").pack(anchor="w")
+                    return
+                choices = ["(Kosong / Spasi)"] + src_headers
+                for idx, rule in enumerate(g["kolom_rules"]):
+                    var = tk.StringVar(value=rule["kolom"] if rule["kolom"] in src_headers else "(Kosong / Spasi)")
+                    ttk.Label(map_grid, text=f"{idx + 1}. {rule['kolom']} ({rule['length']} kar)", style="Card.TLabel", width=28).grid(row=idx, column=0, sticky="w", pady=3, padx=(0, 8))
+                    ttk.Combobox(map_grid, textvariable=var, values=choices, state="readonly", width=32).grid(row=idx, column=1, sticky="w", pady=3)
+                    mapping_vars.append((rule, var))
+
+            def _auto_map() -> None:
+                for idx, (_rule, var) in enumerate(mapping_vars):
+                    if idx < len(src_headers):
+                        var.set(src_headers[idx])
+                    else:
+                        var.set("(Kosong / Spasi)")
+
+            ttk.Button(map_card, text="Auto-Map Urut Kolom", command=_auto_map).pack(anchor="w", pady=(8, 0))
+
+            self._build_template_picker(tpl_card, group_var, on_change=_rebuild_mapping)
+
+            def _upd_headers() -> None:
+                nonlocal src_headers
+                src_headers = list(s_cache.get(sheet_var.get(), []))
+                _rebuild_mapping()
+
+            def _load(path: str) -> None:
+                try:
+                    info = eng.inspect_file_sheets(path, has_header=has_hdr_var.get())
+                    s_cache.clear()
+                    s_cache.update(info)
+                    names = list(info.keys())
+                    cb_sheet["values"] = names
+                    if names:
+                        sheet_var.set(names[0])
+                    _upd_headers()
+                    out_dir_var.set(os.path.dirname(path) or os.getcwd())
+                except Exception as exc:
+                    messagebox.showerror("Gagal Membaca File", str(exc))
+
+            self._add_file_row(sg, "File Sumber", in_var, 0, on_pick=_load)
+            ttk.Label(sg, text="Sheet", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            cb_sheet = ttk.Combobox(sg, textvariable=sheet_var, state="readonly")
+            cb_sheet.grid(row=1, column=1, sticky="ew", pady=4)
+            cb_sheet.bind("<<ComboboxSelected>>", lambda _e: _upd_headers())
+            ttk.Checkbutton(sg, text="Ada Header", variable=has_hdr_var, command=lambda: in_var.get() and _load(in_var.get())).grid(row=1, column=2, sticky="w", padx=(8, 0))
+
+            out_card = self._make_card(page, "4. Format Output & Eksekusi")
+            opts = ttk.Frame(out_card, style="Card.TFrame")
+            opts.pack(fill="x", pady=(0, 6))
+            ttk.Checkbutton(opts, text="Sertakan Kolom Asli", variable=inc_orig_var).pack(side="left", padx=(0, 14))
+            ttk.Checkbutton(opts, text="Tulis Baris Header", variable=inc_hdr_var).pack(side="left")
+
+            og = ttk.Frame(out_card, style="Card.TFrame")
+            og.pack(fill="x")
+            og.columnconfigure(1, weight=1)
+            ttk.Label(og, text="Format Output", style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=4)
+            ttk.Combobox(og, textvariable=fmt_var, values=list(FORMAT_LABELS.values()), state="readonly").grid(row=0, column=1, sticky="ew", pady=4)
+            ttk.Label(og, text="Nama Output (opsional)", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            ttk.Entry(og, textvariable=out_name_var).grid(row=1, column=1, sticky="ew", pady=4)
+            self._add_file_row(og, "Folder Output", out_dir_var, 2, is_dir=True)
+
+            res_card = self._make_card(page, "Preview Hasil Gabung (5 Baris Pertama)")
+            log_box = self._make_log_box(res_card, height=8)
+
+            def _run() -> None:
+                gid = group_var.get()
+                if not gid or gid not in self.master_config:
+                    messagebox.showwarning("Template Belum Dipilih", "Klik 'Muat' lalu pilih template.")
+                    return
+                path = in_var.get().strip()
+                if not path:
+                    messagebox.showwarning("Input Kurang", "Pilih file sumber terlebih dahulu.")
+                    return
+                rules = [dict(r) for r, _v in mapping_vars]
+                mapped_idx: List[Optional[int]] = []
+                for _r, var in mapping_vars:
+                    val = var.get()
+                    mapped_idx.append(src_headers.index(val) if val in src_headers else None)
+                out_dir = out_dir_var.get().strip() or os.path.dirname(path)
+                self.last_output_dir = out_dir
+                fmt = self._parse_fmt(fmt_var.get())
+
+                self._run_bg(
+                    "Menyusun string fixed-width...",
+                    lambda _cb, ev: eng.build_fixed_width(
+                        path, sheet_var.get() or None, gid, rules, mapped_idx, fmt,
+                        out_dir, out_name_var.get().strip(),
+                        has_header=has_hdr_var.get(), include_original=inc_orig_var.get(),
+                        include_header=inc_hdr_var.get(), cancel_event=ev,
+                    ),
+                    on_success=lambda r: (
+                        self.status_var.set(f"Selesai ({r['elapsed']:.2f} dtk): {r['total_rows']:,} baris × {r['line_length']} karakter."),
+                        self._log_to_text(
+                            log_box,
+                            f"[OK] Output        : {r['output_file']}\n"
+                            f"[OK] Panjang baris : {r['line_length']} karakter\n\n"
+                            + "\n".join(f"  {i}. {repr(row[-1])}" for i, row in enumerate(r["preview"], 1)),
+                        ),
+                    ),
+                    indeterminate=True,
+                )
+
+            ttk.Button(out_card, text="Bangun Fixed-Width Sekarang", style="Accent.TButton", command=_run).pack(anchor="e", pady=(10, 0))
+            _rebuild_mapping()
+            return page
+
+        # =====================================================================
+        # MODUL 10: FILE LOCKER (AES)
+        # =====================================================================
+        def _build_m10_locker(self) -> ttk.Frame:
+            page = ttk.Frame(self.page_container, style="Main.TFrame")
+            card = self._make_card(page, "Enkripsi / Dekripsi File (PBKDF2-HMAC-SHA256 + Fernet AES)")
+            grid = ttk.Frame(card, style="Card.TFrame")
+            grid.pack(fill="x")
+            grid.columnconfigure(1, weight=1)
+
+            in_var = tk.StringVar()
+            mode_var = tk.StringVar(value="encrypt")
+            pw_var = tk.StringVar()
+            pw2_var = tk.StringVar()
+            show_pw_var = tk.BooleanVar(value=False)
+
+            self._add_file_row(grid, "Target File", in_var, 0, filetypes=[("All Files", "*.*")])
+
+            mode_bar = ttk.Frame(grid, style="Card.TFrame")
+            mode_bar.grid(row=1, column=1, sticky="w", pady=6)
+            ttk.Radiobutton(mode_bar, text="Enkripsi (Kunci File)", value="encrypt", variable=mode_var).pack(side="left", padx=(0, 16))
+            ttk.Radiobutton(mode_bar, text="Dekripsi (Buka File)", value="decrypt", variable=mode_var).pack(side="left")
+
+            ttk.Label(grid, text="Sandi", style="Card.TLabel").grid(row=2, column=0, sticky="w", pady=4)
+            pw_entry = ttk.Entry(grid, textvariable=pw_var, show="*")
+            pw_entry.grid(row=2, column=1, sticky="ew", pady=4)
+
+            ttk.Label(grid, text="Ulangi Sandi (enkripsi)", style="Card.TLabel").grid(row=3, column=0, sticky="w", pady=4)
+            pw2_entry = ttk.Entry(grid, textvariable=pw2_var, show="*")
+            pw2_entry.grid(row=3, column=1, sticky="ew", pady=4)
+
+            def _toggle_pw() -> None:
+                ch = "" if show_pw_var.get() else "*"
+                pw_entry.configure(show=ch)
+                pw2_entry.configure(show=ch)
+
+            ttk.Checkbutton(grid, text="Tampilkan sandi", variable=show_pw_var, command=_toggle_pw).grid(row=4, column=1, sticky="w", pady=(2, 6))
+
+            ttk.Label(
+                card,
+                text="Penting: Kunci dibuat langsung dari sandi (tidak ada backdoor). Dilindungi header DPWLOCK1 & penulisan atomic agar file tidak rusak jika terputus.",
+                style="CardMuted.TLabel",
+            ).pack(anchor="w", pady=(4, 8))
+
+            res_card = self._make_card(page, "Log Keamanan")
+            log_box = self._make_log_box(res_card, height=6)
+
+            def _run() -> None:
+                path = in_var.get().strip()
+                pw = pw_var.get()
+                if not path:
+                    messagebox.showwarning("Input Kurang", "Pilih target file terlebih dahulu.")
+                    return
+                if not pw:
+                    messagebox.showwarning("Sandi Kosong", "Masukkan sandi terlebih dahulu.")
+                    return
+                if mode_var.get() == "encrypt":
+                    if pw != pw2_var.get():
+                        messagebox.showwarning("Sandi Tidak Cocok", "Konfirmasi sandi harus sama dengan sandi.")
+                        return
+                    fn = lambda _cb, ev: eng.encrypt_file(path, pw, cancel_event=ev)
+                    act_label = "Mengenkripsi file..."
+                    ok_word = "Dienkripsi"
+                else:
+                    fn = lambda _cb, ev: eng.decrypt_file(path, pw, cancel_event=ev)
+                    act_label = "Mendekripsi file..."
+                    ok_word = "Didekripsi"
+
+                def _done(r: Dict[str, Any]) -> None:
+                    pw_var.set("")
+                    pw2_var.set("")
+                    self.last_output_dir = os.path.dirname(r["file"])
+                    self.status_var.set(f"File berhasil {ok_word.lower()} dalam {r['elapsed']:.2f} dtk.")
+                    self._log_to_text(
+                        log_box,
+                        f"[OK] Status : Berhasil {ok_word}\n"
+                        f"[OK] File   : {r['file']}\n"
+                        f"[OK] Ukuran : {r['size']:,} bytes\n"
+                        f"[OK] Waktu  : {r['elapsed']:.2f} detik",
+                    )
+
+                self._run_bg(act_label, fn, on_success=_done, indeterminate=True)
+
+            ttk.Button(card, text="Jalankan Enkripsi / Dekripsi", style="Accent.TButton", command=_run).pack(anchor="e")
+            return page
+
+    root = tk.Tk()
+    DataWorkstationGUI(root)
+    root.mainloop()
+    return 0
+
+
+def main() -> int:
+    flag_code = handle_cli_flags(sys.argv[1:])
+    if flag_code is not None:
+        return flag_code
+    return launch_gui()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

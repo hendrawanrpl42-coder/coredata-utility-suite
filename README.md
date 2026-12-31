@@ -19,18 +19,23 @@
 
 ---
 
-## Download
+## Download (2 Pilihan Aplikasi)
 
 **Untuk Windows 10/11 (64-bit) — tinggal unduh, klik dua kali, langsung jalan tanpa instal Python:**
 
-- [**Download `DataWorkstation.exe` (Releases Terbaru)**](https://github.com/hendrawanrpl42-coder/coredata-utility-suite/releases/latest/download/DataWorkstation.exe)
+| Aplikasi | File | Cocok Untuk |
+| :--- | :--- | :--- |
+| **Versi GUI Desktop (Baru — Klik-Klik)** | [**`DataWorkstationGUI.exe`**](https://github.com/hendrawanrpl42-coder/coredata-utility-suite/releases/latest/download/DataWorkstationGUI.exe) | Pengguna yang ingin tampilan grafis modern tinggal klik-klik, progress bar + tombol Batal, dan **Fast Streaming Engine** (`read_only`/`write_only` Excel). |
+| **Versi CLI Stabil (Klasik)** | [**`DataWorkstation.exe`**](https://github.com/hendrawanrpl42-coder/coredata-utility-suite/releases/latest/download/DataWorkstation.exe) | Operator yang suka kecepatan terminal & drag-and-drop. Tetap terpisah & tidak diubah. |
+
 - [**Lihat Semua Rilis & Checksum SHA-256**](https://github.com/hendrawanrpl42-coder/coredata-utility-suite/releases/latest)
 - [**Build Otomatis Terbaru (Actions → Artifacts)**](https://github.com/hendrawanrpl42-coder/coredata-utility-suite/actions/workflows/build-exe.yml)
 
-Atau buka menu **Releases** di sisi kanan halaman repositori ini, lalu klik **`DataWorkstation.exe`** di bagian **Assets**.
+Atau buka menu **Releases** di sisi kanan halaman repositori ini, lalu klik **`DataWorkstationGUI.exe`** atau **`DataWorkstation.exe`** di bagian **Assets**.
 >
-> **Muncul *"Windows protected your PC"*?** Itu wajar untuk file `.exe` gratis tanpa sertifikat *code-signing* komersial. Klik **More info → Run anyway**. Anda juga bisa memverifikasi keaslian file dengan checksum **`DataWorkstation.exe.sha256`**:
+> **Muncul *"Windows protected your PC"*?** Itu wajar untuk file `.exe` gratis tanpa sertifikat *code-signing* komersial. Klik **More info → Run anyway**. Anda juga bisa memverifikasi keaslian file dengan file `.sha256` masing-masing:
 > ```powershell
+> Get-FileHash .\DataWorkstationGUI.exe -Algorithm SHA256
 > Get-FileHash .\DataWorkstation.exe -Algorithm SHA256
 > ```
 
@@ -207,24 +212,31 @@ Kalau pakai **macOS / Linux**, atau ingin menjalankan dari *source code* Python:
    # Di PC offline:
    pip install --no-index --find-links=packages_offline -r requirements.txt
    ```
-4. **Cek & jalankan:**
+4. **Cek & jalankan (pilih salah satu):**
    ```bash
+   # Versi GUI Desktop (klik-klik, engine streaming cepat):
+   python data_workstation_gui.py
+
+   # Versi CLI Stabil (terminal klasik):
    python data_workstation.py --check
    python data_workstation.py
    ```
 
 | Library | Fungsi |
 | :--- | :--- |
-| **`openpyxl`** | Baca & tulis Excel `.xlsx` / `.xlsm`, `config_master.xlsx`, dan file hasil validasi. |
+| **`openpyxl`** | Baca & tulis Excel `.xlsx` / `.xlsm` (termasuk mode *streaming* `read_only`/`write_only` di versi GUI), `config_master.xlsx`, dan file hasil validasi. |
 | **`cryptography`** | Enkripsi & dekripsi AES-Fernet di Modul 10. |
-| *Standard Library* | `os`, `sys`, `glob`, `csv`, `re`, `datetime`, `time`, `hashlib`, `base64`, `getpass`, `tempfile`, `ctypes`, `typing` (bawaan Python). |
+| *Standard Library* | `os`, `sys`, `glob`, `csv`, `re`, `datetime`, `time`, `hashlib`, `base64`, `getpass`, `tempfile`, `threading`, `queue`, `tkinter`, `ctypes`, `typing` (bawaan Python). |
 
 ### Build `.exe` Sendiri
-- **Otomatis lewat GitHub Actions:** Setiap push ke `main` langsung menguji kode, membangun `DataWorkstation.exe`, melakukan *smoke test*, dan menerbitkannya ke tab **Releases**.
+- **Otomatis lewat GitHub Actions:** Setiap push ke `main` langsung menguji kedua versi, membangun **`DataWorkstation.exe`** (CLI stabil) & **`DataWorkstationGUI.exe`** (GUI desktop), melakukan *smoke test*, dan menerbitkan keduanya ke tab **Releases**.
 - **Lokal di Windows:**
   ```powershell
   pip install -r requirements.txt pyinstaller
+  # Build Versi CLI Stabil:
   pyinstaller --onefile --console --name DataWorkstation --collect-all cryptography --collect-submodules openpyxl --hidden-import openpyxl.cell._writer --hidden-import _cffi_backend data_workstation.py
+  # Build Versi GUI Desktop:
+  pyinstaller --onefile --windowed --name DataWorkstationGUI --hidden-import workstation_engine --collect-all cryptography --collect-submodules openpyxl --hidden-import openpyxl.cell._writer --hidden-import _cffi_backend --hidden-import tkinter --hidden-import tkinter.ttk --hidden-import tkinter.filedialog --hidden-import tkinter.messagebox data_workstation_gui.py
   ```
 
 ---
@@ -233,7 +245,7 @@ Kalau pakai **macOS / Linux**, atau ingin menjalankan dari *source code* Python:
 
 - **File `.xls` lama (Excel 97–2003):** Simpan ulang sebagai `.xlsx` atau `.csv` terlebih dahulu karena `openpyxl` hanya mendukung `.xlsx`/`.xlsm`.
 - **Lupa sandi Modul 10:** Tidak ada *backdoor* karena kunci dibuat langsung dari sandi Anda — simpan cadangan file penting.
-- **Uji otomatis:** Jalankan `python test_workstation.py` untuk memastikan seluruh fungsi berjalan benar.
+- **Uji otomatis:** Jalankan `python test_workstation.py` (CLI stabil) dan `python test_workstation_engine.py` (engine cepat GUI).
 
 ---
 
