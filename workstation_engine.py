@@ -31,6 +31,20 @@ from collections import defaultdict
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 try:
+    from python_calamine import CalamineWorkbook
+    CALAMINE_AVAILABLE = True
+except ImportError:
+    CalamineWorkbook = None
+    CALAMINE_AVAILABLE = False
+
+try:
+    import xlsxwriter
+    XLSXWRITER_AVAILABLE = True
+except ImportError:
+    xlsxwriter = None
+    XLSXWRITER_AVAILABLE = False
+
+try:
     import openpyxl
     OPENPYXL_AVAILABLE = True
 except ImportError:
@@ -46,11 +60,13 @@ except ImportError:
     CRYPTO_AVAILABLE = False
 
 APP_NAME = "DATA PROCESSING WORKSTATION"
-APP_VERSION = "v2.0 GUI"
+APP_VERSION = "v2.5 Turbo"
 COPYRIGHT_TEXT = "Copyright (c) Hendrawan 2026"
 CONFIG_MASTER_FILENAME = "config_master.xlsx"
 VALIDATOR_TEMPLATES_FILENAME = "validator_templates.json"
 LOCK_MAGIC_HEADER = b"DPWLOCK1"
+
+SPREADSHEET_EXTENSIONS = (".xlsx", ".xlsm", ".xlsb", ".xls", ".ods")
 
 ProgressCB = Optional[Callable[[int, int, str], None]]
 
@@ -69,7 +85,46 @@ FORMAT_MAP: Dict[str, str] = {
     "TXT": ".txt",
     "CSV_MIN": ".csv",
     "CSV_ALL": ".csv",
+    "JSON": ".json",
 }
+
+_INVALID_SHEET_CHARS_RE = re.compile(r"[\\/*?:\[\]]")
+
+
+def _sanitize_sheet_name(title: str, used: set) -> str:
+    clean = _INVALID_SHEET_CHARS_RE.sub("_", (title or "Data").strip())[:31] or "Data"
+    base = clean
+    idx = 2
+    while clean.lower() in used:
+        suffix = f"_{idx}"
+        clean = base[: 31 - len(suffix)] + suffix
+        idx += 1
+    used.add(clean.lower())
+    return clean
+
+
+def _format_cell_value(val: Any, preserve_whitespace: bool = False) -> str:
+    """Konversi nilai sel dari calamine/openpyxl ke string presisi (tanpa .0 palsu pada integer)."""
+    if val is None or val == "":
+        return ""
+    if isinstance(val, str):
+        return val if preserve_whitespace else val.strip()
+    if isinstance(val, bool):
+        return "True" if val else "False"
+    if isinstance(val, int):
+        return str(val)
+    if isinstance(val, float):
+        if val.is_integer() and abs(val) < 1e16:
+            return str(int(val))
+        return str(val)
+    if isinstance(val, datetime.datetime):
+        if val.hour == 0 and val.minute == 0 and val.second == 0 and val.microsecond == 0:
+            return val.strftime("%Y-%m-%d")
+        return val.strftime("%Y-%m-%d %H:%M:%S")
+    if isinstance(val, datetime.date):
+        return val.strftime("%Y-%m-%d")
+    s = str(val)
+    return s if preserve_whitespace else s.strip()
 
 
 class OperationCancelled(Exception):
@@ -136,41 +191,74 @@ def save_file_safely(
 
 
 # =============================================================================
-# HIGH-SPEED UNIVERSAL I/O ENGINE (STREAMING OPENPYXL + FAST CSV)
+# HIGH-SPEED UNIVERSAL I/O ENGINE (RUST CALAMINE + XLSXWRITER + FAST CSV)
 # =============================================================================
+def _open_calamine_workbook(file_path: str) -> Any:
+    try:
+        return CalamineWorkbook.from_path(file_path)
+    except Exception as exc:
+        raise ValueError(
+            f"Gagal membaca file spreadsheet '{os.path.basename(file_path)}': {exc}"
+        ) from exc
+
+
 def inspect_file_sheets(
     file_path: str,
     has_header: bool = True,
     single_column_raw: bool = False,
 ) -> Dict[str, List[str]]:
     """
-    Membaca daftar sheet & header dengan sangat cepat (tanpa memuat seluruh baris ke RAM).
+    Membaca daftar sheet & header dengan sangat cepat (Rust calamine / streaming).
+    Mendukung .xlsx, .xlsm, .xlsb, .xls, .ods, .csv, .txt, .dat, .prn.
     """
     file_path = clean_path(file_path)
     if not file_path or not os.path.exists(file_path):
         raise FileNotFoundError(f"File tidak ditemukan: {file_path}")
 
     ext = os.path.splitext(file_path)[1].lower()
-    if ext == ".xls":
-        raise ValueError("Format Excel lama (.xls / Excel 97-2003) tidak didukung. Simpan ulang ke .xlsx atau .csv.")
-
     result: Dict[str, List[str]] = {}
-    if ext in (".xlsx", ".xlsm"):
-        if not OPENPYXL_AVAILABLE:
-            raise RuntimeError("Library 'openpyxl' belum terpasang. Jalankan: pip install openpyxl")
-        wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
-        try:
-            for sname in wb.sheetnames:
-                ws = wb[sname]
+
+    if ext in SPREADSHEET_EXTENSIONS:
+        if CALAMINE_AVAILABLE:
+            cwb = _open_calamine_workbook(file_path)
+            for sname in cwb.sheet_names:
+                try:
+                    sh = cwb.get_sheet_by_name(sname, load_merged_cells=False)
+                except TypeError:
+                    sh = cwb.get_sheet_by_name(sname)
                 headers: List[str] = []
-                for row in ws.iter_rows(values_only=True):
+                for row in sh.iter_rows():
                     if row and any(c is not None and str(c).strip() != "" for c in row):
-                        headers = [str(c).strip() if c is not None else "" for c in row]
+                        if has_header:
+                            headers = [_format_cell_value(c, preserve_whitespace=False) for c in row]
+                        else:
+                            headers = [f"Kolom_{i + 1}" for i in range(len(row))]
                         break
                 if headers:
                     result[sname] = headers
-        finally:
-            wb.close()
+        elif ext in (".xlsx", ".xlsm"):
+            if not OPENPYXL_AVAILABLE:
+                raise RuntimeError("Library 'python-calamine' / 'openpyxl' belum terpasang.")
+            wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
+            try:
+                for sname in wb.sheetnames:
+                    ws = wb[sname]
+                    headers = []
+                    for row in ws.iter_rows(values_only=True):
+                        if row and any(c is not None and str(c).strip() != "" for c in row):
+                            if has_header:
+                                headers = [_format_cell_value(c, preserve_whitespace=False) for c in row]
+                            else:
+                                headers = [f"Kolom_{i + 1}" for i in range(len(row))]
+                            break
+                    if headers:
+                        result[sname] = headers
+            finally:
+                wb.close()
+        else:
+            raise ValueError(
+                f"Format '{ext}' memerlukan library 'python-calamine'. Jalankan: pip install python-calamine"
+            )
     else:
         with open(file_path, "r", encoding="utf-8-sig", errors="replace") as f:
             first_row: List[str] = []
@@ -210,7 +298,7 @@ def get_text_sample_line(file_path: str) -> str:
     if not os.path.exists(file_path):
         return ""
     ext = os.path.splitext(file_path)[1].lower()
-    if ext in (".xlsx", ".xlsm", ".xls"):
+    if ext in SPREADSHEET_EXTENSIONS:
         return ""
     try:
         with open(file_path, "r", encoding="utf-8-sig", errors="replace") as f:
@@ -230,55 +318,99 @@ def load_sheets_fast(
     single_column_raw: bool = False,
     only_sheet: Optional[str] = None,
     cancel_event: Optional[threading.Event] = None,
+    progress_cb: ProgressCB = None,
 ) -> Dict[str, Tuple[List[str], List[List[str]]]]:
     """
-    Pembaca file cepat berbasis read_only streaming untuk Excel & buffering efisien untuk CSV/TXT.
+    Pembaca file berkecepatan tinggi berbasis Rust (python-calamine) untuk
+    .xlsx/.xlsm/.xlsb/.xls/.ods (fallback openpyxl) & buffering efisien untuk CSV/TXT.
     """
     file_path = clean_path(file_path)
     if not os.path.exists(file_path):
         raise FileNotFoundError(f"File tidak ditemukan: {file_path}")
 
     ext = os.path.splitext(file_path)[1].lower()
-    if ext == ".xls":
-        raise ValueError("Format Excel lama (.xls / Excel 97-2003) tidak didukung. Simpan ulang ke .xlsx atau .csv.")
-
     sheets_data: Dict[str, Tuple[List[str], List[List[str]]]] = {}
 
-    if ext in (".xlsx", ".xlsm"):
-        if not OPENPYXL_AVAILABLE:
-            raise RuntimeError("Library 'openpyxl' belum terpasang. Jalankan: pip install openpyxl")
-        wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
-        try:
-            targets = [only_sheet] if (only_sheet and only_sheet in wb.sheetnames) else list(wb.sheetnames)
-            for sname in targets:
-                ws = wb[sname]
+    if ext in SPREADSHEET_EXTENSIONS:
+        if CALAMINE_AVAILABLE:
+            if progress_cb:
+                progress_cb(0, 100, f"Membuka {os.path.basename(file_path)} (Rust Calamine)...")
+            cwb = _open_calamine_workbook(file_path)
+            all_names = list(cwb.sheet_names)
+            targets = [only_sheet] if (only_sheet and only_sheet in all_names) else all_names
+            fmt_val = _format_cell_value
+            for s_idx, sname in enumerate(targets):
+                _check_cancel(cancel_event)
+                try:
+                    sh = cwb.get_sheet_by_name(sname, load_merged_cells=False)
+                except TypeError:
+                    sh = cwb.get_sheet_by_name(sname)
+                est_rows = max(1, getattr(sh, "height", 0) or 1)
                 headers: List[str] = []
                 rows_data: List[List[str]] = []
-                for idx, row in enumerate(ws.iter_rows(values_only=True)):
-                    if idx % 2000 == 0:
+                for idx, row in enumerate(sh.iter_rows()):
+                    if idx % 4000 == 0:
                         _check_cancel(cancel_event)
+                        if progress_cb:
+                            pct = min(99, int((idx / est_rows) * 100))
+                            progress_cb(pct, 100, f"Membaca [{sname}] {idx:,} baris...")
                     if not row:
                         continue
-                    if preserve_whitespace:
-                        parsed = ["" if c is None else str(c) for c in row]
-                    else:
-                        parsed = ["" if c is None else str(c).strip() for c in row]
+                    parsed = [fmt_val(c, preserve_whitespace) for c in row]
                     if not any(x.strip() for x in parsed):
                         continue
                     if not headers:
-                        headers = [h.strip() for h in parsed]
+                        if has_header:
+                            headers = [h.strip() for h in parsed]
+                        else:
+                            headers = [f"Kolom_{i + 1}" for i in range(len(parsed))]
+                            rows_data.append(parsed)
                     else:
                         rows_data.append(parsed)
                 if headers:
                     sheets_data[sname] = (headers, rows_data)
-        finally:
-            wb.close()
+        elif ext in (".xlsx", ".xlsm"):
+            if not OPENPYXL_AVAILABLE:
+                raise RuntimeError("Library 'python-calamine' / 'openpyxl' belum terpasang.")
+            wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
+            fmt_val = _format_cell_value
+            try:
+                targets = [only_sheet] if (only_sheet and only_sheet in wb.sheetnames) else list(wb.sheetnames)
+                for sname in targets:
+                    ws = wb[sname]
+                    headers = []
+                    rows_data = []
+                    for idx, row in enumerate(ws.iter_rows(values_only=True)):
+                        if idx % 2000 == 0:
+                            _check_cancel(cancel_event)
+                        if not row:
+                            continue
+                        parsed = [fmt_val(c, preserve_whitespace) for c in row]
+                        if not any(x.strip() for x in parsed):
+                            continue
+                        if not headers:
+                            if has_header:
+                                headers = [h.strip() for h in parsed]
+                            else:
+                                headers = [f"Kolom_{i + 1}" for i in range(len(parsed))]
+                                rows_data.append(parsed)
+                        else:
+                            rows_data.append(parsed)
+                    if headers:
+                        sheets_data[sname] = (headers, rows_data)
+            finally:
+                wb.close()
+        else:
+            raise ValueError(
+                f"Format '{ext}' memerlukan library 'python-calamine'. Jalankan: pip install python-calamine"
+            )
     else:
         all_rows: List[List[str]] = []
+        file_size = max(1, os.path.getsize(file_path))
         with open(file_path, "r", encoding="utf-8-sig", errors="replace", newline="") as f:
             if single_column_raw:
                 for idx, line in enumerate(f):
-                    if idx % 5000 == 0:
+                    if idx % 10000 == 0:
                         _check_cancel(cancel_event)
                     s = line.rstrip("\r\n")
                     if s.strip() == "":
@@ -290,7 +422,7 @@ def load_sheets_fast(
                 delim = detect_text_delimiter(sample)
                 if delim is None:
                     for idx, line in enumerate(f):
-                        if idx % 5000 == 0:
+                        if idx % 10000 == 0:
                             _check_cancel(cancel_event)
                         s = line.rstrip("\r\n")
                         if s.strip() == "":
@@ -299,8 +431,10 @@ def load_sheets_fast(
                 else:
                     reader = csv.reader(f, delimiter=delim, skipinitialspace=not preserve_whitespace)
                     for idx, row in enumerate(reader):
-                        if idx % 5000 == 0:
+                        if idx % 10000 == 0:
                             _check_cancel(cancel_event)
+                            if progress_cb and idx > 0:
+                                progress_cb(min(95, int(idx / max(1, file_size // 60) * 100)), 100, f"Membaca teks {idx:,} baris...")
                         if not row:
                             continue
                         if preserve_whitespace:
@@ -328,13 +462,50 @@ def _write_xlsx_fast(
     path: str,
     sheets: List[Tuple[str, Optional[List[str]], List[List[str]]]],
     cancel_event: Optional[threading.Event] = None,
+    progress_cb: ProgressCB = None,
 ) -> None:
-    """Penulisan Excel berkecepatan tinggi dengan openpyxl write_only=True."""
+    """
+    Penulisan Excel berkecepatan tinggi dengan xlsxwriter (constant_memory=True)
+    dan fallback openpyxl write_only=True. Menjaga leading-zero & mencegah auto-formula.
+    """
+    used_names: set = set()
+    total_rows = sum(len(rows) for _, _, rows in sheets) or 1
+    written = 0
+
+    if XLSXWRITER_AVAILABLE:
+        wb = xlsxwriter.Workbook(
+            path,
+            {
+                "constant_memory": True,
+                "strings_to_formulas": False,
+                "strings_to_urls": False,
+                "strings_to_numbers": False,
+            },
+        )
+        try:
+            for title, headers, rows in sheets:
+                ws = wb.add_worksheet(_sanitize_sheet_name(title, used_names))
+                r_out = 0
+                if headers:
+                    ws.write_row(0, 0, [str(h) for h in headers])
+                    r_out = 1
+                for idx, r in enumerate(rows):
+                    if idx % 5000 == 0:
+                        _check_cancel(cancel_event)
+                        if progress_cb and idx > 0:
+                            progress_cb(written + idx, total_rows, f"Menulis Excel [{title}] {written + idx:,}/{total_rows:,}...")
+                    ws.write_row(r_out, 0, r)
+                    r_out += 1
+                written += len(rows)
+        finally:
+            wb.close()
+        return
+
     if not OPENPYXL_AVAILABLE:
-        raise RuntimeError("Library 'openpyxl' belum terpasang. Jalankan: pip install openpyxl")
+        raise RuntimeError("Library 'xlsxwriter' atau 'openpyxl' belum terpasang.")
     wb = openpyxl.Workbook(write_only=True)
     for title, headers, rows in sheets:
-        ws = wb.create_sheet(title=(title or "Data")[:30])
+        ws = wb.create_sheet(title=_sanitize_sheet_name(title, used_names))
         if headers:
             ws.append(headers)
         for idx, r in enumerate(rows):
@@ -354,18 +525,34 @@ def export_tabular_fast(
     raw_single_col_txt: bool = False,
     cancel_event: Optional[threading.Event] = None,
     status_cb: Optional[Callable[[str], None]] = None,
+    progress_cb: ProgressCB = None,
 ) -> str:
-    """Menyimpan data tabular ke XLSX (write_only fast mode), TXT, CSV_MIN, atau CSV_ALL."""
+    """Menyimpan data tabular ke XLSX (xlsxwriter constant_memory), TXT, CSV_MIN, CSV_ALL, atau JSON."""
     fmt = fmt.upper()
     if fmt == "XLSX":
         out_file = output_base_path + ".xlsx"
         hdr = headers if include_header else None
         save_file_safely(
-            lambda p: _write_xlsx_fast(p, [(sheet_title, hdr, rows)], cancel_event=cancel_event),
+            lambda p: _write_xlsx_fast(p, [(sheet_title, hdr, rows)], cancel_event=cancel_event, progress_cb=progress_cb),
             out_file,
             cancel_event=cancel_event,
             status_cb=status_cb,
         )
+        return out_file
+
+    if fmt == "JSON":
+        out_file = output_base_path + ".json"
+
+        def _write_json(p: str) -> None:
+            hdrs = headers if headers else [f"Kolom_{i + 1}" for i in range(max((len(r) for r in rows), default=0))]
+            records = [
+                {hdrs[i] if i < len(hdrs) else f"Kolom_{i + 1}": (r[i] if i < len(r) else "") for i in range(max(len(hdrs), len(r)))}
+                for r in rows
+            ]
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(records, f, ensure_ascii=False, indent=2)
+
+        save_file_safely(_write_json, out_file, cancel_event=cancel_event, status_cb=status_cb)
         return out_file
 
     if fmt == "TXT":
@@ -470,7 +657,7 @@ def collect_merge_files(mode: str, folder: str, manual_files: Optional[List[str]
         cands = sorted(glob.glob(os.path.join(folder, f"{prefix.strip()}*.*")))
         return [os.path.abspath(p) for p in cands if os.path.isfile(p)]
     found: List[str] = []
-    for pat in ("*.csv", "*.txt", "*.xlsx", "*.xlsm", "*.dat", "*.prn"):
+    for pat in ("*.csv", "*.txt", "*.xlsx", "*.xlsm", "*.xlsb", "*.xls", "*.ods", "*.dat", "*.prn"):
         found.extend(glob.glob(os.path.join(folder, pat)))
     return sorted({os.path.abspath(p) for p in found if os.path.isfile(p)})
 
@@ -579,25 +766,42 @@ def load_enum_reference_set(
     sheet_name: Optional[str],
     col_names: List[str],
     has_header: bool = True,
+    case_insensitive: bool = False,
+    cancel_event: Optional[threading.Event] = None,
+    progress_cb: ProgressCB = None,
 ) -> set:
-    sheets = load_sheets_fast(ref_file, has_header=has_header, only_sheet=sheet_name)
+    sheets = load_sheets_fast(
+        ref_file,
+        has_header=has_header,
+        only_sheet=sheet_name,
+        cancel_event=cancel_event,
+        progress_cb=progress_cb,
+    )
     if not sheets:
         raise ValueError("File referensi kosong.")
     sname = sheet_name if (sheet_name and sheet_name in sheets) else next(iter(sheets))
     headers, rows = sheets[sname]
     indices = [headers.index(c) for c in col_names if c in headers]
     if len(indices) != len(col_names):
-        raise ValueError("Sebagian kolom referensi tidak ditemukan di file master.")
+        missing = [c for c in col_names if c not in headers]
+        raise ValueError(f"Kolom referensi tidak ditemukan di file master: {', '.join(missing)}")
     allowed = set()
     if len(indices) == 1:
         ci = indices[0]
-        for r in rows:
+        for idx, r in enumerate(rows):
+            if idx % 10000 == 0:
+                _check_cancel(cancel_event)
             v = get_cell(r, ci)
             if v:
-                allowed.add(v)
+                allowed.add(v.casefold() if case_insensitive else v)
     else:
-        for r in rows:
-            combo = tuple(get_cell(r, ci) for ci in indices)
+        for idx, r in enumerate(rows):
+            if idx % 10000 == 0:
+                _check_cancel(cancel_event)
+            combo = tuple(
+                get_cell(r, ci).casefold() if case_insensitive else get_cell(r, ci)
+                for ci in indices
+            )
             if any(combo):
                 allowed.add(combo)
     return allowed
@@ -614,7 +818,12 @@ def validate_workbook(
     cancel_event: Optional[threading.Event] = None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
-    all_sheets = load_sheets_fast(input_path, has_header=has_header, cancel_event=cancel_event)
+    all_sheets = load_sheets_fast(
+        input_path,
+        has_header=has_header,
+        cancel_event=cancel_event,
+        progress_cb=progress_cb,
+    )
     if not all_sheets:
         raise ValueError("File input kosong atau tidak valid.")
 
@@ -627,8 +836,16 @@ def validate_workbook(
     errors_by_sheet: Dict[str, List[Dict[str, Any]]] = {}
     valid_sheets_out: List[Tuple[str, Optional[List[str]], List[List[str]]]] = []
     audit_report: Dict[str, Dict[str, Any]] = {}
+    warnings_list: List[str] = []
     total_rows_scanned = 0
     grand_total_rows = sum(len(all_sheets[s][1]) for s in sheet_names) or 1
+
+    # Deteksi aturan pada sheet yang tidak ada di file input
+    for r_sn, r_dict in (rules_per_sheet or {}).items():
+        if r_sn not in all_sheets and count_validator_rules({r_sn: r_dict}) > 0:
+            warnings_list.append(
+                f"Sheet '{r_sn}' memiliki aturan validasi tetapi tidak ditemukan di file sumber."
+            )
 
     for sname in sheet_names:
         _check_cancel(cancel_event)
@@ -664,17 +881,33 @@ def validate_workbook(
             for it in r_dict["if_then_rules"]
             if it["cond_col"] in h_index and it["target_col"] in h_index
         ]
-        mapped_enum = [
-            {
-                "is_multi": en.get("is_multi", False),
-                "col_indices": [h_index[c] for c in en.get("col_names", [en["col_name"]])],
-                "col_names": en.get("col_names", [en["col_name"]]),
+
+        mapped_enum = []
+        for en in r_dict["enum_rules"]:
+            cnames = list(en.get("col_names", [en["col_name"]]))
+            missing_cols = [c for c in cnames if c not in h_index]
+            if missing_cols:
+                warnings_list.append(
+                    f"Aturan Enum/LOV '{en.get('col_name', '')}' di sheet '{sname}' dilewati karena kolom tidak ditemukan: {', '.join(missing_cols)}"
+                )
+                continue
+            ci_flag = bool(en.get("case_insensitive", False))
+            raw_allowed = en.get("allowed_set", set())
+            if ci_flag:
+                if en.get("is_multi", False):
+                    norm_allowed = {tuple(str(x).casefold() for x in v) for v in raw_allowed}
+                else:
+                    norm_allowed = {str(v).casefold() for v in raw_allowed}
+            else:
+                norm_allowed = raw_allowed
+            mapped_enum.append({
+                "is_multi": bool(en.get("is_multi", False)),
+                "col_indices": [h_index[c] for c in cnames],
+                "col_names": cnames,
                 "col_name": en["col_name"],
-                "allowed_set": en["allowed_set"],
-            }
-            for en in r_dict["enum_rules"]
-            if all(c in h_index for c in en.get("col_names", [en["col_name"]]))
-        ]
+                "allowed_set": norm_allowed,
+                "case_insensitive": ci_flag,
+            })
 
         has_any_rule = any((
             mapped_unique, mapped_comp_u, mapped_req, mapped_num,
@@ -729,10 +962,10 @@ def validate_workbook(
         errors_by_sheet[sname] = []
 
         for idx, row in enumerate(rows_data, 1):
-            if idx % 1000 == 0:
+            if idx % 2000 == 0:
                 _check_cancel(cancel_event)
                 if progress_cb:
-                    progress_cb(total_rows_scanned + idx, grand_total_rows, f"Memindai [{sname}] baris {idx:,}...")
+                    progress_cb(total_rows_scanned + idx, grand_total_rows, f"Memindai [{sname}] baris {idx:,}/{len(rows_data):,}...")
 
             row_errors: List[Tuple[str, str, str, str]] = []
 
@@ -741,7 +974,7 @@ def validate_workbook(
                 if val:
                     occ = unique_tracker[c][val]
                     if len(occ) > 1 and idx != occ[0]:
-                        msg = f'bernilai "{val}" duplikat (baris: {", ".join(map(str, occ))})'
+                        msg = f'bernilai "{val}" duplikat (baris: {", ".join(map(str, occ[:20]))}{"..." if len(occ) > 20 else ""})'
                         row_errors.append(("1. Cek Keunikan Kolom (Single)", headers[c], val, msg))
 
             for cu_names, cu_indices, cd in comp_trackers:
@@ -750,7 +983,7 @@ def validate_workbook(
                     occ = cd[kv]
                     if len(occ) > 1 and idx != occ[0]:
                         cstr = " + ".join(f"{cu_names[i]}='{kv[i]}'" for i in range(len(kv)))
-                        msg = f'kombinasi [{cstr}] duplikat (baris: {", ".join(map(str, occ))})'
+                        msg = f'kombinasi [{cstr}] duplikat (baris: {", ".join(map(str, occ[:20]))}{"..." if len(occ) > 20 else ""})'
                         row_errors.append(("1b. Cek Keunikan Kombinasi (Multi-Kolom)", f"Kombinasi [{', '.join(cu_names)}]", str(kv), msg))
 
             for c in mapped_req:
@@ -808,15 +1041,20 @@ def validate_workbook(
                         row_errors.append(("7. Cek Syarat Bersyarat (IF-THEN)", it["t_col_name"], ta, f'harus "{it["t_val"]}", ditemukan "{ta}"'))
 
             for en in mapped_enum:
+                ci_flag = en["case_insensitive"]
                 if en["is_multi"]:
                     kv = tuple(get_cell(row, ci) for ci in en["col_indices"])
-                    if any(kv) and kv not in en["allowed_set"]:
-                        cstr = " + ".join(f"{en['col_names'][i]}='{kv[i]}'" for i in range(len(kv)))
-                        row_errors.append(("8. Cek Enum / List of Values (LOV)", en["col_name"], " | ".join(kv), f"kombinasi [{cstr}] tidak terdaftar"))
+                    if any(kv):
+                        lookup = tuple(x.casefold() for x in kv) if ci_flag else kv
+                        if lookup not in en["allowed_set"]:
+                            cstr = " + ".join(f"{en['col_names'][i]}='{kv[i]}'" for i in range(len(kv)))
+                            row_errors.append(("8. Cek Enum / List of Values (LOV)", en["col_name"], " | ".join(kv), f"kombinasi [{cstr}] tidak terdaftar"))
                 else:
                     val = get_cell(row, en["col_indices"][0])
-                    if val and val not in en["allowed_set"]:
-                        row_errors.append(("8. Cek Enum / List of Values (LOV)", en["col_name"], val, f'nilai "{val}" tidak terdaftar'))
+                    if val:
+                        lookup = val.casefold() if ci_flag else val
+                        if lookup not in en["allowed_set"]:
+                            row_errors.append(("8. Cek Enum / List of Values (LOV)", en["col_name"], val, f'nilai "{val}" tidak terdaftar'))
 
             if row_errors:
                 alasan = " ; ".join(f"Kolom [{e[1]}] {e[3]}" for e in row_errors)
@@ -842,9 +1080,15 @@ def validate_workbook(
         "=" * 74,
         f"  File Sumber                  : {os.path.basename(input_path)}",
         f"  Total Baris Dipindai         : {total_rows_scanned:,} baris",
+        f"  Total Baris Lolos            : {max(0, total_rows_scanned - len(master_errors)):,} baris",
         f"  Total Baris Error Ditemukan  : {len(master_errors):,} baris",
         "=" * 74,
     ]
+    if warnings_list:
+        lines.append("\n[PERINGATAN KONFIGURASI ATURAN]")
+        for w in warnings_list:
+            lines.append(f"  [WARN] {w}")
+
     for skey, cat_dict in audit_report.items():
         lines.append(f"\n[{skey.upper()}]")
         lines.append("-" * 74)
@@ -886,7 +1130,11 @@ def validate_workbook(
         valid_path = os.path.join(out_dir, base + "_lolos.xlsx")
         error_path = os.path.join(out_dir, base + "_error_log.xlsx")
 
-        save_file_safely(lambda p: _write_xlsx_fast(p, valid_sheets_out, cancel_event=cancel_event), valid_path, cancel_event=cancel_event)
+        save_file_safely(
+            lambda p: _write_xlsx_fast(p, valid_sheets_out, cancel_event=cancel_event, progress_cb=progress_cb),
+            valid_path,
+            cancel_event=cancel_event,
+        )
 
         sheets_with_err = [s for s in sheet_names if errors_by_sheet.get(s)]
         err_sheets_out: List[Tuple[str, Optional[List[str]], List[List[str]]]] = []
@@ -900,7 +1148,11 @@ def validate_workbook(
             for sname in sheets_with_err:
                 erows = [[e["baris"], e["alasan"]] + e["data"] for e in errors_by_sheet[sname]]
                 err_sheets_out.append((f"Err_{sname}"[:30], ["No_Baris_Data", "Keterangan_Error"] + all_sheets[sname][0], erows))
-        save_file_safely(lambda p: _write_xlsx_fast(p, err_sheets_out, cancel_event=cancel_event), error_path, cancel_event=cancel_event)
+        save_file_safely(
+            lambda p: _write_xlsx_fast(p, err_sheets_out, cancel_event=cancel_event, progress_cb=progress_cb),
+            error_path,
+            cancel_event=cancel_event,
+        )
         output_files.extend([valid_path, error_path])
 
     if progress_cb:
@@ -912,6 +1164,7 @@ def validate_workbook(
         "valid_rows": max(0, total_rows_scanned - len(master_errors)),
         "report_text": report_text,
         "errors": master_errors,
+        "warnings": warnings_list,
         "output_files": output_files,
         "elapsed": time.perf_counter() - t0,
     }
@@ -928,9 +1181,13 @@ def convert_file(
     output_name: str,
     has_header: bool = True,
     cancel_event: Optional[threading.Event] = None,
+    progress_cb: ProgressCB = None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
-    sheets = load_sheets_fast(input_path, has_header=has_header, only_sheet=sheet_name, cancel_event=cancel_event)
+    sheets = load_sheets_fast(
+        input_path, has_header=has_header, only_sheet=sheet_name,
+        cancel_event=cancel_event, progress_cb=progress_cb,
+    )
     if not sheets:
         raise ValueError("File kosong atau tidak valid.")
     target = sheet_name if (sheet_name and sheet_name in sheets) else next(iter(sheets))
@@ -938,7 +1195,12 @@ def convert_file(
     os.makedirs(output_dir, exist_ok=True)
     ts = get_unique_timestamp()
     out_base = os.path.join(output_dir, f"{output_name}_{ts}" if output_name else f"hasil_konversi_{ts}")
-    saved = export_tabular_fast(out_base, fmt, headers, rows, sheet_title=target, cancel_event=cancel_event)
+    saved = export_tabular_fast(
+        out_base, fmt, headers, rows, sheet_title=target,
+        cancel_event=cancel_event, progress_cb=progress_cb,
+    )
+    if progress_cb:
+        progress_cb(100, 100, "Konversi selesai.")
     return {
         "output_file": saved,
         "total_rows": len(rows),
@@ -949,10 +1211,19 @@ def convert_file(
 # =============================================================================
 # MODUL 5: DATA PROFILER
 # =============================================================================
-def profile_sheet_metrics(headers: List[str], rows_data: List[List[str]]) -> List[Dict[str, Any]]:
+def profile_sheet_metrics(
+    headers: List[str],
+    rows_data: List[List[str]],
+    cancel_event: Optional[threading.Event] = None,
+    progress_cb: ProgressCB = None,
+) -> List[Dict[str, Any]]:
     total_rows = len(rows_data)
+    total_cols = max(1, len(headers))
     metrics: List[Dict[str, Any]] = []
     for col_idx, col_name in enumerate(headers):
+        _check_cancel(cancel_event)
+        if progress_cb:
+            progress_cb(col_idx + 1, total_cols, f"Menganalisis kolom {col_idx + 1}/{total_cols}: {col_name}...")
         filled = 0
         ws_count = 0
         uniq = set()
@@ -992,9 +1263,13 @@ def profile_file(
     sheet_name: Optional[str] = None,
     has_header: bool = True,
     cancel_event: Optional[threading.Event] = None,
+    progress_cb: ProgressCB = None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
-    sheets = load_sheets_fast(input_path, has_header=has_header, preserve_whitespace=True, only_sheet=sheet_name, cancel_event=cancel_event)
+    sheets = load_sheets_fast(
+        input_path, has_header=has_header, preserve_whitespace=True,
+        only_sheet=sheet_name, cancel_event=cancel_event, progress_cb=progress_cb,
+    )
     if not sheets:
         raise ValueError("File kosong atau tidak valid.")
     reports: Dict[str, Dict[str, Any]] = {}
@@ -1002,7 +1277,7 @@ def profile_file(
         reports[sname] = {
             "total_rows": len(rows),
             "total_cols": len(headers),
-            "metrics": profile_sheet_metrics(headers, rows),
+            "metrics": profile_sheet_metrics(headers, rows, cancel_event=cancel_event, progress_cb=progress_cb),
         }
     return {"sheets": reports, "elapsed": time.perf_counter() - t0}
 
@@ -1018,25 +1293,45 @@ def search_rows(
     has_header: bool = True,
     limit: int = 500,
     cancel_event: Optional[threading.Event] = None,
+    progress_cb: ProgressCB = None,
+    export_dir: Optional[str] = None,
+    export_fmt: Optional[str] = None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     kw = keyword.strip().lower()
     if not kw:
         raise ValueError("Kata kunci pencarian tidak boleh kosong.")
-    sheets = load_sheets_fast(input_path, has_header=has_header, only_sheet=sheet_name, cancel_event=cancel_event)
+    sheets = load_sheets_fast(
+        input_path, has_header=has_header, only_sheet=sheet_name,
+        cancel_event=cancel_event, progress_cb=progress_cb,
+    )
     if not sheets:
         raise ValueError("File kosong atau tidak valid.")
     target = sheet_name if (sheet_name and sheet_name in sheets) else next(iter(sheets))
     headers, rows = sheets[target]
     col_idx = headers.index(target_column) if (target_column and target_column in headers) else None
 
+    total_rows = max(1, len(rows))
     matches: List[Tuple[int, List[str]]] = []
     for r_idx, row in enumerate(rows, 1):
         if r_idx % 5000 == 0:
             _check_cancel(cancel_event)
+            if progress_cb:
+                progress_cb(r_idx, total_rows, f"Mencari baris {r_idx:,}/{total_rows:,} ({len(matches):,} cocok)...")
         hit = (kw in get_cell(row, col_idx).lower()) if col_idx is not None else any(kw in str(c).lower() for c in row)
         if hit:
             matches.append((r_idx, row))
+
+    exported_file: Optional[str] = None
+    if export_dir and export_fmt and matches:
+        os.makedirs(export_dir, exist_ok=True)
+        ts = get_unique_timestamp()
+        out_base = os.path.join(export_dir, f"hasil_cari_{ts}")
+        out_rows = [[str(r_idx)] + row for r_idx, row in matches]
+        exported_file = export_tabular_fast(
+            out_base, export_fmt, ["No_Baris"] + headers, out_rows,
+            sheet_title="HasilCari", cancel_event=cancel_event, progress_cb=progress_cb,
+        )
 
     return {
         "headers": headers,
@@ -1044,6 +1339,7 @@ def search_rows(
         "matches": matches[:limit],
         "sheet_name": target,
         "truncated": len(matches) > limit,
+        "output_file": exported_file,
         "elapsed": time.perf_counter() - t0,
     }
 
@@ -1056,15 +1352,20 @@ def analyze_whitespace(
     sheet_name: Optional[str],
     has_header: bool = True,
     cancel_event: Optional[threading.Event] = None,
+    progress_cb: ProgressCB = None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
-    sheets = load_sheets_fast(input_path, has_header=has_header, preserve_whitespace=True, only_sheet=sheet_name, cancel_event=cancel_event)
+    sheets = load_sheets_fast(
+        input_path, has_header=has_header, preserve_whitespace=True,
+        only_sheet=sheet_name, cancel_event=cancel_event, progress_cb=progress_cb,
+    )
     if not sheets:
         raise ValueError("File kosong atau tidak valid.")
     target = sheet_name if (sheet_name and sheet_name in sheets) else next(iter(sheets))
     headers, rows = sheets[target]
     analysis = []
     for idx, col in enumerate(headers):
+        _check_cancel(cancel_event)
         dirty = sum(1 for r in rows if (raw := get_cell(r, idx, strip_val=False)) != raw.strip())
         analysis.append({"no": idx + 1, "col_idx": idx, "col_name": col, "dirty_count": dirty})
     return {
@@ -1085,11 +1386,15 @@ def sanitize_whitespace(
     output_name: str,
     has_header: bool = True,
     cancel_event: Optional[threading.Event] = None,
+    progress_cb: ProgressCB = None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     if not target_cols:
         raise ValueError("Pilih minimal 1 kolom untuk dibersihkan.")
-    sheets = load_sheets_fast(input_path, has_header=has_header, preserve_whitespace=True, only_sheet=sheet_name, cancel_event=cancel_event)
+    sheets = load_sheets_fast(
+        input_path, has_header=has_header, preserve_whitespace=True,
+        only_sheet=sheet_name, cancel_event=cancel_event, progress_cb=progress_cb,
+    )
     if not sheets:
         raise ValueError("File kosong atau tidak valid.")
     target = sheet_name if (sheet_name and sheet_name in sheets) else next(iter(sheets))
@@ -1098,7 +1403,12 @@ def sanitize_whitespace(
 
     cleaned_cells = 0
     cleaned_rows: List[List[str]] = []
-    for r in rows:
+    total_rows = max(1, len(rows))
+    for r_i, r in enumerate(rows, 1):
+        if r_i % 5000 == 0:
+            _check_cancel(cancel_event)
+            if progress_cb:
+                progress_cb(r_i, total_rows, f"Membersihkan spasi baris {r_i:,}/{total_rows:,}...")
         nr = list(r)
         for ci in col_indices:
             if ci < len(nr) and nr[ci]:
@@ -1112,7 +1422,10 @@ def sanitize_whitespace(
     os.makedirs(output_dir, exist_ok=True)
     ts = get_unique_timestamp()
     out_base = os.path.join(output_dir, f"{output_name}_{ts}" if output_name else f"data_bersih_{ts}")
-    saved = export_tabular_fast(out_base, fmt, headers, cleaned_rows, sheet_title=target, cancel_event=cancel_event)
+    saved = export_tabular_fast(
+        out_base, fmt, headers, cleaned_rows, sheet_title=target,
+        cancel_event=cancel_event, progress_cb=progress_cb,
+    )
     return {
         "output_file": saved,
         "cleaned_cells": cleaned_cells,
@@ -1501,6 +1814,8 @@ def serialize_validator_rules(rules_per_sheet: Dict[str, Dict[str, Any]]) -> Dic
                 "is_multi": is_multi,
                 "col_names": list(en.get("col_names", [en.get("col_name", "")])),
                 "col_name": str(en.get("col_name", "")),
+                "case_insensitive": bool(en.get("case_insensitive", False)),
+                "ref_cols": list(en.get("ref_cols", [])),
                 "allowed_values": values,
             })
 
@@ -1560,6 +1875,8 @@ def deserialize_validator_rules(raw_rules: Dict[str, Any]) -> Dict[str, Dict[str
                 "is_multi": is_multi,
                 "col_names": col_names,
                 "col_name": str(en.get("col_name", col_names[0] if col_names else "")),
+                "case_insensitive": bool(en.get("case_insensitive", False)),
+                "ref_cols": [str(c) for c in en.get("ref_cols", [])],
                 "allowed_set": allowed,
             })
         sheet_rules["enum_rules"] = enums_in
@@ -1641,3 +1958,388 @@ def import_validator_template_file(src_path: str) -> Tuple[str, Dict[str, Dict[s
         raise ValueError("File JSON bukan template validasi yang valid.")
     name = str(data.get("name", "")).strip() or os.path.splitext(os.path.basename(resolved))[0]
     return name, deserialize_validator_rules(data["rules"])
+
+
+# =============================================================================
+# MODUL 11: DATA COMPARATOR / DIFF (BANDINGKAN 2 FILE)
+# =============================================================================
+def compare_files(
+    file_a: str,
+    sheet_a: Optional[str],
+    file_b: str,
+    sheet_b: Optional[str],
+    key_cols: Optional[List[str]] = None,
+    has_header: bool = True,
+    ignore_case: bool = False,
+    ignore_whitespace: bool = True,
+    output_dir: Optional[str] = None,
+    output_name: str = "hasil_diff",
+    export_excel: bool = True,
+    cancel_event: Optional[threading.Event] = None,
+    progress_cb: ProgressCB = None,
+) -> Dict[str, Any]:
+    """
+    Membandingkan File A (Baseline/Lama) vs File B (Terbaru/Pembanding):
+    - Mode Key-Based (1 atau lebih kolom kunci): mendeteksi Added, Removed, Changed (per kolom), Unchanged.
+    - Mode Positional (tanpa kolom kunci): membandingkan baris per baris.
+    """
+    t0 = time.perf_counter()
+    if progress_cb:
+        progress_cb(5, 100, f"Membaca File A ({os.path.basename(file_a)})...")
+    sheets_a = load_sheets_fast(
+        file_a, has_header=has_header, preserve_whitespace=not ignore_whitespace,
+        only_sheet=sheet_a, cancel_event=cancel_event,
+    )
+    if not sheets_a:
+        raise ValueError("File A kosong atau tidak valid.")
+    sa = sheet_a if (sheet_a and sheet_a in sheets_a) else next(iter(sheets_a))
+    hdr_a, rows_a = sheets_a[sa]
+
+    if progress_cb:
+        progress_cb(25, 100, f"Membaca File B ({os.path.basename(file_b)})...")
+    sheets_b = load_sheets_fast(
+        file_b, has_header=has_header, preserve_whitespace=not ignore_whitespace,
+        only_sheet=sheet_b, cancel_event=cancel_event,
+    )
+    if not sheets_b:
+        raise ValueError("File B kosong atau tidak valid.")
+    sb = sheet_b if (sheet_b and sheet_b in sheets_b) else next(iter(sheets_b))
+    hdr_b, rows_b = sheets_b[sb]
+
+    def _norm(v: str) -> str:
+        s = v.strip() if ignore_whitespace else v
+        return s.casefold() if ignore_case else s
+
+    common_cols = [c for c in hdr_a if c in hdr_b]
+    idx_a = {c: i for i, c in enumerate(hdr_a)}
+    idx_b = {c: i for i, c in enumerate(hdr_b)}
+    keys = [c for c in (key_cols or []) if c]
+
+    added_rows: List[List[str]] = []
+    removed_rows: List[List[str]] = []
+    changed_records: List[Dict[str, Any]] = []
+    unchanged_count = 0
+
+    if keys:
+        missing_a = [k for k in keys if k not in idx_a]
+        missing_b = [k for k in keys if k not in idx_b]
+        if missing_a:
+            raise ValueError(f"Kolom kunci tidak ditemukan di File A: {', '.join(missing_a)}")
+        if missing_b:
+            raise ValueError(f"Kolom kunci tidak ditemukan di File B: {', '.join(missing_b)}")
+        ka_idx = [idx_a[k] for k in keys]
+        kb_idx = [idx_b[k] for k in keys]
+        cmp_cols = [c for c in common_cols if c not in keys]
+
+        map_a: Dict[Tuple[str, ...], Tuple[int, List[str]]] = {}
+        for r_i, row in enumerate(rows_a, 1):
+            if r_i % 5000 == 0:
+                _check_cancel(cancel_event)
+            kv = tuple(_norm(get_cell(row, ci, strip_val=ignore_whitespace)) for ci in ka_idx)
+            if kv not in map_a:
+                map_a[kv] = (r_i, row)
+
+        seen_a: set = set()
+        total_b = max(1, len(rows_b))
+        for r_i, row_b in enumerate(rows_b, 1):
+            if r_i % 3000 == 0:
+                _check_cancel(cancel_event)
+                if progress_cb:
+                    progress_cb(30 + int((r_i / total_b) * 55), 100, f"Membandingkan baris {r_i:,}/{total_b:,}...")
+            kv = tuple(_norm(get_cell(row_b, ci, strip_val=ignore_whitespace)) for ci in kb_idx)
+            if kv not in map_a:
+                added_rows.append([str(r_i)] + row_b)
+            else:
+                seen_a.add(kv)
+                ra_num, row_a = map_a[kv]
+                diffs = []
+                for col in cmp_cols:
+                    va = get_cell(row_a, idx_a[col], strip_val=ignore_whitespace)
+                    vb = get_cell(row_b, idx_b[col], strip_val=ignore_whitespace)
+                    if _norm(va) != _norm(vb):
+                        diffs.append(f"{col}: '{va}' -> '{vb}'")
+                if diffs:
+                    key_disp = " | ".join(
+                        f"{keys[j]}={get_cell(row_b, kb_idx[j], strip_val=ignore_whitespace)}"
+                        for j in range(len(keys))
+                    )
+                    changed_records.append({
+                        "key": key_disp,
+                        "row_a": ra_num,
+                        "row_b": r_i,
+                        "detail": " ; ".join(diffs),
+                        "data_b": row_b,
+                    })
+                else:
+                    unchanged_count += 1
+
+        for kv, (ra_num, row_a) in map_a.items():
+            if kv not in seen_a:
+                removed_rows.append([str(ra_num)] + row_a)
+    else:
+        max_len = max(len(rows_a), len(rows_b), 1)
+        for i in range(max(len(rows_a), len(rows_b))):
+            if i % 3000 == 0:
+                _check_cancel(cancel_event)
+                if progress_cb:
+                    progress_cb(30 + int((i / max_len) * 55), 100, f"Membandingkan baris {i + 1:,}/{max_len:,}...")
+            r_num = i + 1
+            if i >= len(rows_a):
+                added_rows.append([str(r_num)] + rows_b[i])
+            elif i >= len(rows_b):
+                removed_rows.append([str(r_num)] + rows_a[i])
+            else:
+                ra, rb = rows_a[i], rows_b[i]
+                diffs = []
+                for col in common_cols:
+                    va = get_cell(ra, idx_a[col], strip_val=ignore_whitespace)
+                    vb = get_cell(rb, idx_b[col], strip_val=ignore_whitespace)
+                    if _norm(va) != _norm(vb):
+                        diffs.append(f"{col}: '{va}' -> '{vb}'")
+                if diffs:
+                    changed_records.append({
+                        "key": f"Baris #{r_num}",
+                        "row_a": r_num,
+                        "row_b": r_num,
+                        "detail": " ; ".join(diffs),
+                        "data_b": rb,
+                    })
+                else:
+                    unchanged_count += 1
+
+    output_file: Optional[str] = None
+    if export_excel:
+        out_dir = output_dir or os.path.dirname(os.path.abspath(file_b))
+        os.makedirs(out_dir, exist_ok=True)
+        ts = get_unique_timestamp()
+        out_path = os.path.join(out_dir, f"{output_name or 'hasil_diff'}_{ts}.xlsx")
+        summary_rows = [
+            ["File A (Baseline)", os.path.basename(file_a), f"Sheet: {sa}", f"{len(rows_a):,} baris"],
+            ["File B (Pembanding)", os.path.basename(file_b), f"Sheet: {sb}", f"{len(rows_b):,} baris"],
+            ["Mode Perbandingan", "Key-Based" if keys else "Positional (Baris ke Baris)", "Kunci: " + (", ".join(keys) if keys else "-"), ""],
+            ["Baris Sama (Unchanged)", str(unchanged_count), "", ""],
+            ["Baris Berubah (Changed)", str(len(changed_records)), "", ""],
+            ["Baris Ditambahkan (Added di B)", str(len(added_rows)), "", ""],
+            ["Baris Dihapus (Removed dari A)", str(len(removed_rows)), "", ""],
+        ]
+        changed_sheet_rows = [
+            [c["key"], str(c["row_a"]), str(c["row_b"]), c["detail"]] + c["data_b"]
+            for c in changed_records
+        ]
+        sheets_out = [
+            ("Ringkasan_Diff", ["Parameter", "Nilai", "Keterangan", "Jumlah"], summary_rows),
+            ("Berubah_Changed", ["Kunci", "Baris_A", "Baris_B", "Perubahan"] + hdr_b, changed_sheet_rows),
+            ("Ditambahkan_Added", ["Baris_B"] + hdr_b, added_rows),
+            ("Dihapus_Removed", ["Baris_A"] + hdr_a, removed_rows),
+        ]
+        save_file_safely(
+            lambda p: _write_xlsx_fast(p, sheets_out, cancel_event=cancel_event, progress_cb=progress_cb),
+            out_path,
+            cancel_event=cancel_event,
+        )
+        output_file = out_path
+
+    if progress_cb:
+        progress_cb(100, 100, "Perbandingan selesai.")
+
+    return {
+        "rows_a": len(rows_a),
+        "rows_b": len(rows_b),
+        "unchanged": unchanged_count,
+        "changed": len(changed_records),
+        "added": len(added_rows),
+        "removed": len(removed_rows),
+        "changed_preview": changed_records[:500],
+        "added_preview": added_rows[:500],
+        "removed_preview": removed_rows[:500],
+        "output_file": output_file,
+        "elapsed": time.perf_counter() - t0,
+    }
+
+
+# =============================================================================
+# MODUL 12: QUICK DEDUPLICATOR & FILTER (HAPUS DUPLIKAT & FILTER CEPAT)
+# =============================================================================
+FILTER_OPERATORS: Dict[str, str] = {
+    "none": "Tanpa Filter (Ambil Semua)",
+    "equals": "Sama Dengan (=)",
+    "not_equals": "Tidak Sama Dengan (!=)",
+    "contains": "Mengandung Teks (Contains)",
+    "not_contains": "Tidak Mengandung Teks",
+    "starts_with": "Diawali Dengan (Starts With)",
+    "ends_with": "Diakhiri Dengan (Ends With)",
+    "is_empty": "Kosong (Empty)",
+    "not_empty": "Terisi (Not Empty)",
+    "greater_than": "Lebih Besar Dari (> Angka)",
+    "less_than": "Lebih Kecil Dari (< Angka)",
+    "regex": "Cocok Pola Regex",
+}
+
+
+def deduplicate_and_filter(
+    input_path: str,
+    sheet_name: Optional[str],
+    output_dir: str,
+    output_name: str,
+    fmt: str = "XLSX",
+    has_header: bool = True,
+    dedupe_enabled: bool = True,
+    dedupe_cols: Optional[List[str]] = None,
+    keep_mode: str = "first",  # "first" | "last"
+    export_removed_dupes: bool = False,
+    filter_col: Optional[str] = None,
+    filter_op: str = "none",
+    filter_val: str = "",
+    case_insensitive: bool = True,
+    cancel_event: Optional[threading.Event] = None,
+    progress_cb: ProgressCB = None,
+) -> Dict[str, Any]:
+    """
+    Membersihkan baris duplikat (keep first/last berdasarkan 1/multi kolom atau seluruh baris)
+    dan/atau memfilter baris berdasarkan kondisi cepat tanpa membuka Excel.
+    """
+    t0 = time.perf_counter()
+    sheets = load_sheets_fast(
+        input_path, has_header=has_header, only_sheet=sheet_name,
+        cancel_event=cancel_event, progress_cb=progress_cb,
+    )
+    if not sheets:
+        raise ValueError("File kosong atau tidak valid.")
+    target = sheet_name if (sheet_name and sheet_name in sheets) else next(iter(sheets))
+    headers, rows = sheets[target]
+    h_idx = {h: i for i, h in enumerate(headers)}
+    total_in = len(rows)
+
+    # 1) Filter step
+    filtered_rows: List[List[str]] = []
+    filtered_out = 0
+    op = (filter_op or "none").strip()
+    if op != "none" and filter_col:
+        if filter_col not in h_idx:
+            raise ValueError(f"Kolom filter '{filter_col}' tidak ditemukan.")
+        f_ci = h_idx[filter_col]
+        compiled_rx = re.compile(filter_val, re.IGNORECASE if case_insensitive else 0) if op == "regex" else None
+        cmp_num: Optional[float] = None
+        if op in ("greater_than", "less_than"):
+            try:
+                cmp_num = float(filter_val)
+            except ValueError:
+                raise ValueError(f"Nilai filter '{filter_val}' harus berupa angka untuk operator '{op}'.")
+        fv_cmp = filter_val.casefold() if case_insensitive else filter_val
+
+        for i, row in enumerate(rows, 1):
+            if i % 5000 == 0:
+                _check_cancel(cancel_event)
+                if progress_cb:
+                    progress_cb(i, max(1, total_in), f"Memfilter baris {i:,}/{total_in:,}...")
+            cell = get_cell(row, f_ci)
+            c_cmp = cell.casefold() if case_insensitive else cell
+            keep = False
+            if op == "equals":
+                keep = c_cmp == fv_cmp
+            elif op == "not_equals":
+                keep = c_cmp != fv_cmp
+            elif op == "contains":
+                keep = fv_cmp in c_cmp
+            elif op == "not_contains":
+                keep = fv_cmp not in c_cmp
+            elif op == "starts_with":
+                keep = c_cmp.startswith(fv_cmp)
+            elif op == "ends_with":
+                keep = c_cmp.endswith(fv_cmp)
+            elif op == "is_empty":
+                keep = cell == ""
+            elif op == "not_empty":
+                keep = cell != ""
+            elif op == "greater_than":
+                try:
+                    keep = float(cell) > cmp_num  # type: ignore[operator]
+                except ValueError:
+                    keep = False
+            elif op == "less_than":
+                try:
+                    keep = float(cell) < cmp_num  # type: ignore[operator]
+                except ValueError:
+                    keep = False
+            elif op == "regex" and compiled_rx is not None:
+                keep = bool(compiled_rx.search(cell))
+            if keep:
+                filtered_rows.append(row)
+            else:
+                filtered_out += 1
+    else:
+        filtered_rows = list(rows)
+
+    # 2) Deduplicate step
+    removed_dupes: List[List[str]] = []
+    if dedupe_enabled:
+        dcols = [c for c in (dedupe_cols or []) if c in h_idx]
+        d_indices = [h_idx[c] for c in dcols] if dcols else list(range(len(headers)))
+
+        def _row_key(r: List[str]) -> Tuple[str, ...]:
+            if case_insensitive:
+                return tuple(get_cell(r, ci).casefold() for ci in d_indices)
+            return tuple(get_cell(r, ci) for ci in d_indices)
+
+        if keep_mode == "last":
+            seen: set = set()
+            kept_rev: List[List[str]] = []
+            for r in reversed(filtered_rows):
+                k = _row_key(r)
+                if k in seen:
+                    removed_dupes.append(r)
+                else:
+                    seen.add(k)
+                    kept_rev.append(r)
+            kept_rev.reverse()
+            removed_dupes.reverse()
+            final_rows = kept_rev
+        else:
+            seen = set()
+            final_rows = []
+            for r in filtered_rows:
+                k = _row_key(r)
+                if k in seen:
+                    removed_dupes.append(r)
+                else:
+                    seen.add(k)
+                    final_rows.append(r)
+    else:
+        final_rows = filtered_rows
+
+    os.makedirs(output_dir, exist_ok=True)
+    ts = get_unique_timestamp()
+    base_name = f"{output_name}_{ts}" if output_name else f"hasil_dedupe_filter_{ts}"
+    out_main = export_tabular_fast(
+        os.path.join(output_dir, base_name),
+        fmt,
+        headers,
+        final_rows,
+        sheet_title=target,
+        cancel_event=cancel_event,
+        progress_cb=progress_cb,
+    )
+    output_files = [out_main]
+
+    if export_removed_dupes and removed_dupes:
+        out_dupes = export_tabular_fast(
+            os.path.join(output_dir, f"{base_name}_duplikat_dibuang"),
+            "XLSX",
+            headers,
+            removed_dupes,
+            sheet_title="Duplikat_Dibuang",
+            cancel_event=cancel_event,
+        )
+        output_files.append(out_dupes)
+
+    if progress_cb:
+        progress_cb(100, 100, "Deduplikasi & filter selesai.")
+
+    return {
+        "total_input": total_in,
+        "filtered_out": filtered_out,
+        "duplicates_removed": len(removed_dupes),
+        "total_output": len(final_rows),
+        "output_files": output_files,
+        "elapsed": time.perf_counter() - t0,
+    }

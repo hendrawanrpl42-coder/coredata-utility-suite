@@ -292,6 +292,113 @@ class TestWorkstationEngine(unittest.TestCase):
         self.assertEqual(imp_name, "Template Shared")
         self.assertEqual(imp_rules["Sheet1"]["enum_rules"][1]["allowed_set"], {("01", "CR"), ("02", "DR")})
 
+    def test_enum_multi_column_cross_name_and_case_insensitive_and_warnings(self) -> None:
+        # File referensi memiliki nama kolom berbeda (MASTER_CAB, MASTER_KODE)
+        ref = self._write_text(
+            "master_ref.csv",
+            "MASTER_CAB,MASTER_KODE\n01,CR\n02,DR\n",
+        )
+        src = self._write_text(
+            "tx.csv",
+            "ID,KODE_CAB,TIPE\n"
+            "1,01,cr\n"
+            "2,02,DR\n"
+            "3,99,XX\n",
+        )
+        allowed_ci = eng.load_enum_reference_set(ref, None, ["MASTER_CAB", "MASTER_KODE"], case_insensitive=True)
+        self.assertIn(("01", "cr"), allowed_ci)
+
+        rules = eng.empty_sheet_rules()
+        rules["enum_rules"] = [
+            {
+                "is_multi": True,
+                "col_names": ["KODE_CAB", "TIPE"],
+                "col_name": "Kombinasi [KODE_CAB, TIPE]",
+                "ref_cols": ["MASTER_CAB", "MASTER_KODE"],
+                "case_insensitive": True,
+                "allowed_set": allowed_ci,
+            },
+            {
+                "is_multi": False,
+                "col_names": ["KOLOM_TIDAK_ADA"],
+                "col_name": "KOLOM_TIDAK_ADA",
+                "case_insensitive": False,
+                "allowed_set": {"A"},
+            },
+        ]
+        res = eng.validate_workbook(src, {"Text_Data": rules}, output_mode="report", output_dir=self.dir)
+        self.assertEqual(res["total_rows"], 3)
+        self.assertEqual(res["valid_rows"], 2)  # Baris 1 ('01','cr') lolos karena case-insensitive!
+        self.assertEqual(res["error_rows"], 1)  # Baris 3 ('99','XX') gagal
+        self.assertEqual(len(res["warnings"]), 1)
+        self.assertIn("KOLOM_TIDAK_ADA", res["warnings"][0])
+
+    def test_calamine_xlsxwriter_roundtrip_and_json_export(self) -> None:
+        if not (eng.CALAMINE_AVAILABLE and eng.XLSXWRITER_AVAILABLE):
+            self.skipTest("calamine/xlsxwriter tidak terpasang")
+        xlsx_path = os.path.join(self.dir, "roundtrip.xlsx")
+        eng._write_xlsx_fast(
+            xlsx_path,
+            [("DataUtama", ["NO_REK", "NAMA", "NOMINAL"], [["0012345678", "Budi", "50000"], ["0098765432", "Ani", "75000"]])],
+        )
+        insp = eng.inspect_file_sheets(xlsx_path, has_header=True)
+        self.assertEqual(insp["DataUtama"], ["NO_REK", "NAMA", "NOMINAL"])
+        loaded = eng.load_sheets_fast(xlsx_path, has_header=True)
+        hdr, rows = loaded["DataUtama"]
+        self.assertEqual(rows[0][0], "0012345678")
+        self.assertEqual(rows[0][2], "50000")
+
+        # JSON export via Module 4 Converter
+        conv = eng.convert_file(xlsx_path, "DataUtama", "JSON", self.dir, "out_json")
+        self.assertTrue(conv["output_file"].endswith(".json"))
+        import json
+        with open(conv["output_file"], "r", encoding="utf-8") as f:
+            jdata = json.load(f)
+        self.assertEqual(len(jdata), 2)
+        self.assertEqual(jdata[0]["NO_REK"], "0012345678")
+
+    def test_module11_compare_files_key_based_and_positional(self) -> None:
+        fa = self._write_text("old.csv", "ID,NAMA,SALDO\n1,Budi,1000\n2,Ani,2000\n3,Candra,3000\n")
+        fb = self._write_text("new.csv", "ID,NAMA,SALDO\n1,Budi,1000\n2,Ani,2500\n4,Dewi,4000\n")
+
+        res = eng.compare_files(fa, None, fb, None, key_cols=["ID"], output_dir=self.dir, export_excel=True)
+        self.assertEqual(res["unchanged"], 1)
+        self.assertEqual(res["changed"], 1)
+        self.assertEqual(res["added"], 1)
+        self.assertEqual(res["removed"], 1)
+        self.assertTrue(os.path.exists(res["output_file"]))
+        self.assertIn("2000", res["changed_preview"][0]["detail"])
+        self.assertIn("2500", res["changed_preview"][0]["detail"])
+
+        # Positional mode
+        pos = eng.compare_files(fa, None, fb, None, key_cols=[], export_excel=False)
+        self.assertEqual(pos["unchanged"], 1)
+        self.assertEqual(pos["changed"], 2)
+
+    def test_module12_deduplicate_and_filter(self) -> None:
+        src = self._write_text(
+            "dirty.csv",
+            "ID,STATUS,NOMINAL\n"
+            "A1,OPEN,500\n"
+            "A1,OPEN,900\n"
+            "A2,CLOSED,100\n"
+            "A3,OPEN,200\n",
+        )
+        res = eng.deduplicate_and_filter(
+            src, None, self.dir, "clean_out", fmt="CSV_MIN",
+            dedupe_enabled=True, dedupe_cols=["ID"], keep_mode="last",
+            export_removed_dupes=True, filter_col="STATUS", filter_op="equals", filter_val="OPEN",
+        )
+        self.assertEqual(res["total_input"], 4)
+        self.assertEqual(res["filtered_out"], 1)
+        self.assertEqual(res["duplicates_removed"], 1)
+        self.assertEqual(res["total_output"], 2)
+        self.assertEqual(len(res["output_files"]), 2)
+        with open(res["output_files"][0], "r", encoding="utf-8") as f:
+            txt = f.read()
+        self.assertIn("A1,OPEN,900", txt)
+        self.assertNotIn("A1,OPEN,500", txt)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

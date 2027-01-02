@@ -73,7 +73,7 @@ jobs:
             --hidden-import _cffi_backend `
             data_workstation.py
 
-      - name: Build GUI EXE (v2.0 Desktop) with PyInstaller
+      - name: Build GUI EXE (v2.5 Turbo Desktop) with PyInstaller
         shell: pwsh
         run: |
           pyinstaller `
@@ -83,6 +83,8 @@ jobs:
             --noconfirm `
             --name "DataWorkstationGUI" `
             --hidden-import workstation_engine `
+            --collect-all python_calamine `
+            --collect-submodules xlsxwriter `
             --collect-all cryptography `
             --collect-submodules openpyxl `
             --hidden-import openpyxl.cell._writer `
@@ -155,8 +157,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.0.0' }}
-          name: "Data Processing Workstation ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.0.0' }}"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.5.0' }}
+          name: "Data Processing Workstation ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.5.0' }}"
           make_latest: "true"
           generate_release_notes: true
           files: |
@@ -166,7 +168,11 @@ jobs:
             dist/DataWorkstationGUI.exe.sha256
           body: |
             ### Download Langsung — 2 Aplikasi (Gratis & Full Akses, Windows 64-bit)
-            1. **`DataWorkstationGUI.exe`** *(Rekomendasi — Versi GUI Desktop)*: Tampilan modern tinggal klik-klik, 10 fitur lengkap, **Fast Streaming Engine** (`read_only`/`write_only` Excel + background thread dengan tombol Batal).
+            1. **`DataWorkstationGUI.exe`** *(Rekomendasi — v2.5 Turbo GUI Desktop)*:
+               - **Rust Calamine Engine** + **XlsxWriter Constant-Memory** (10–40x lebih cepat, mendukung `.xlsx`, `.xlsm`, `.xlsb`, `.xls`, `.ods`, `.csv`, `.txt`, `.json`).
+               - **100% Async Anti-Lag GUI** (bebas *Not Responding* pada file besar).
+               - **Perbaikan penuh Modul 3 Enum/LOV** (pemetaan target vs referensi multi-kolom, case-insensitive, loading async, peringatan kolom tak cocok).
+               - **12 Modul Lengkap** termasuk **Modul 11: Data Comparator (Diff)** dan **Modul 12: Quick Deduplicator & Filter**.
             2. **`DataWorkstation.exe`** *(Versi CLI Stabil)*: Terminal klasik yang cepat, ringan, dan tetap terpisah tanpa perubahan.
 
             Verifikasi integritas (opsional di PowerShell):

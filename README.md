@@ -2,18 +2,18 @@
 
 ![Data Processing Workstation Banner](docs/linkedin-showcase.jpg)
 
-# Data Processing Workstation
+# Data Processing Workstation (v2.5 Turbo)
 
-**Olah, audit, bersihkan, pecah, gabung, konversi, dan enkripsi file Excel / CSV / TXT / *fixed-width* TANPA perlu membuka dokumennya — cepat, presisi, tanpa Excel hang.**
+**Olah, audit, bandingkan, bersihkan, pecah, gabung, konversi, dan enkripsi file Excel (`.xlsx`/`.xls`/`.xlsb`/`.ods`), CSV, TXT, JSON & *fixed-width* TANPA perlu membuka dokumennya — bertenaga Rust Calamine Engine, anti-lag, tanpa Excel hang.**
 
 ![Gratis Full Akses](https://img.shields.io/badge/Gratis%20100%25-Full%20Akses-2ea44f?style=for-the-badge)
 ![Windows EXE](https://img.shields.io/badge/Windows%20x64-Portable%20.exe-0969da?style=for-the-badge&logo=windows&logoColor=white)
-![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776ab?style=for-the-badge&logo=python&logoColor=white)
+![Rust Calamine Engine](https://img.shields.io/badge/Engine-Rust%20Calamine%20%2B%20XlsxWriter-f74c00?style=for-the-badge)
 ![100% Offline](https://img.shields.io/badge/Privasi-100%25%20Offline-bf8700?style=for-the-badge)
 
 **Gratis selamanya • Tanpa akun • Tanpa langganan • Tanpa batas baris • Data tetap 100% di komputer Anda**
 
-[Download EXE](#download) · [Kenapa Pakai Ini?](#kenapa-pakai-ini) · [Unggulan: Modul 3 Validator](#3-data-validator-unggulan--kasus-audit-data-lintas-sheet-tanpa-buka-excel) · [10 Modul & Kasus Nyata](#10-modul--contoh-kasus-nyata) · [Install Python](#instalasi-manual-python)
+[Download EXE Terbaru](#download-2-pilihan-aplikasi) · [Kenapa Pakai Ini?](#kenapa-pakai-ini) · [Unggulan: Modul 3 Validator](#3-data-validator-unggulan--kasus-audit-data-lintas-sheet-tanpa-buka-excel) · [12 Modul & Kasus Nyata](#12-modul--contoh-kasus-nyata) · [Install Python](#instalasi-manual-python)
 
 </div>
 
@@ -23,12 +23,12 @@
 
 **Untuk Windows 10/11 (64-bit) — tinggal unduh, klik dua kali, langsung jalan tanpa instal Python:**
 
-| Aplikasi | File | Cocok Untuk |
+| Aplikasi | File (Selalu Versi Terbaru) | Cocok Untuk |
 | :--- | :--- | :--- |
-| **Versi GUI Desktop (Baru — Klik-Klik)** | [**`DataWorkstationGUI.exe`**](https://github.com/hendrawanrpl42-coder/coredata-utility-suite/releases/latest/download/DataWorkstationGUI.exe) | Pengguna yang ingin tampilan grafis modern tinggal klik-klik, progress bar + tombol Batal, dan **Fast Streaming Engine** (`read_only`/`write_only` Excel). |
+| **Versi GUI Desktop (v2.5 Turbo — Rekomendasi)** | [**`DataWorkstationGUI.exe`**](https://github.com/hendrawanrpl42-coder/coredata-utility-suite/releases/latest/download/DataWorkstationGUI.exe) | 12 modul lengkap, tampilan modern klik-klik, **Rust Calamine Engine** (10–40x lebih cepat + support `.xls`/`.xlsb`/`.ods`), **100% Async Anti-Lag**, Enum multi-kolom presisi, plus **Modul 11 Data Comparator (Diff)** & **Modul 12 Deduplicator & Filter**. |
 | **Versi CLI Stabil (Klasik)** | [**`DataWorkstation.exe`**](https://github.com/hendrawanrpl42-coder/coredata-utility-suite/releases/latest/download/DataWorkstation.exe) | Operator yang suka kecepatan terminal & drag-and-drop. Tetap terpisah & tidak diubah. |
 
-- [**Lihat Semua Rilis & Checksum SHA-256**](https://github.com/hendrawanrpl42-coder/coredata-utility-suite/releases/latest)
+- [**Lihat Semua Rilis & Checksum SHA-256 (Latest)**](https://github.com/hendrawanrpl42-coder/coredata-utility-suite/releases/latest)
 - [**Build Otomatis Terbaru (Actions → Artifacts)**](https://github.com/hendrawanrpl42-coder/coredata-utility-suite/actions/workflows/build-exe.yml)
 
 Atau buka menu **Releases** di sisi kanan halaman repositori ini, lalu klik **`DataWorkstationGUI.exe`** atau **`DataWorkstation.exe`** di bagian **Assets**.
@@ -68,9 +68,9 @@ Tidak ada versi Pro, tidak ada masa *trial*, tidak ada *watermark*, dan tidak ad
 
 ---
 
-## 10 Modul & Contoh Kasus Nyata
+## 12 Modul & Contoh Kasus Nyata
 
-Semua tampilan di bawah ini adalah hasil jalan asli dari **Data Processing Workstation v2.0**.
+Semua tampilan di bawah ini adalah hasil jalan asli dari **Data Processing Workstation (v2.5 Turbo)**.
 
 ### 1. File Splitter — *Kasus: file export transaksi terlalu besar*
 > **Skenario:** Anda punya `data_transaksi_besar.csv` berisi **25.000 baris** yang bikin Excel lambat atau ditolak sistem upload (batas maks. 5.000 baris/file).
@@ -189,6 +189,20 @@ Modul 3 adalah **fitur paling kuat** di workstation ini — menggantikan puluhan
 
 ---
 
+### 11. Data Comparator / Diff *(BARU di v2.5 Turbo)* — *Kasus: bandingkan laporan bulan lalu vs bulan ini*
+> **Skenario:** Ada dua versi file transaksi atau master data (`lama.xlsx` vs `baru.xlsx`) berisi puluhan ribu baris, dan Anda perlu tahu persis baris mana yang **ditambahkan**, **dihapus**, atau **berubah nilainya** (kolom per kolom).
+>
+> **Hasil:** Pilih 1+ **Kolom Kunci** (*Key-Based Diff*) atau kosongkan untuk *Positional Diff*, lalu ekspor otomatis ke laporan Excel multi-sheet (`Ringkasan_Diff`, `Berubah_Changed`, `Ditambahkan_Added`, `Dihapus_Removed`).
+
+---
+
+### 12. Quick Deduplicator & Filter *(BARU di v2.5 Turbo)* — *Kasus: hapus duplikat & saring baris tanpa buka Excel*
+> **Skenario:** File export berisi ratusan ribu baris dengan data ganda dan status campuran (`OPEN`/`CLOSED`), sementara Anda hanya butuh baris `OPEN` yang unik (*Keep First* atau *Keep Last*).
+>
+> **Hasil:** Filter super cepat (11 operator termasuk `equals`, `contains`, `>`, `<`, `regex`) + hapus duplikat 1/multi-kolom sekaligus, lengkap dengan opsi ekspor log `_duplikat_dibuang.xlsx` serta output `XLSX`, `CSV`, `TXT`, atau `JSON`.
+
+---
+
 ## Instalasi Manual (Python)
 
 Kalau pakai **macOS / Linux**, atau ingin menjalankan dari *source code* Python:
@@ -199,11 +213,9 @@ Kalau pakai **macOS / Linux**, atau ingin menjalankan dari *source code* Python:
    git clone https://github.com/hendrawanrpl42-coder/coredata-utility-suite.git
    cd coredata-utility-suite
    ```
-3. **Install 2 library yang dipakai** (sisanya bawaan Python):
+3. **Install library yang dipakai** (sisanya bawaan Python):
    ```bash
    pip install -r requirements.txt
-   # atau manual:
-   # pip install openpyxl>=3.1.0 cryptography>=41.0.0
    ```
    *Untuk PC kantor tanpa internet:*
    ```bash
@@ -214,7 +226,7 @@ Kalau pakai **macOS / Linux**, atau ingin menjalankan dari *source code* Python:
    ```
 4. **Cek & jalankan (pilih salah satu):**
    ```bash
-   # Versi GUI Desktop (klik-klik, engine streaming cepat):
+   # Versi GUI Desktop (v2.5 Turbo — Rust Calamine + 12 Modul):
    python data_workstation_gui.py
 
    # Versi CLI Stabil (terminal klasik):
@@ -224,26 +236,28 @@ Kalau pakai **macOS / Linux**, atau ingin menjalankan dari *source code* Python:
 
 | Library | Fungsi |
 | :--- | :--- |
-| **`openpyxl`** | Baca & tulis Excel `.xlsx` / `.xlsm` (termasuk mode *streaming* `read_only`/`write_only` di versi GUI), `config_master.xlsx`, dan file hasil validasi. |
+| **`python-calamine`** | Pembaca spreadsheet **berbasis Rust** berkecepatan tinggi (10–40x lebih cepat) — mendukung `.xlsx`, `.xlsm`, `.xlsb`, `.xls` (97–2003), dan `.ods`! |
+| **`xlsxwriter`** | Penulis Excel `.xlsx` berkecepatan tinggi (`constant_memory=True`) yang menjaga angka nol di depan (*leading zero*) & bebas auto-formula. |
+| **`openpyxl`** | Fallback Excel & manajemen `config_master.xlsx` (juga dipakai versi CLI stabil). |
 | **`cryptography`** | Enkripsi & dekripsi AES-Fernet di Modul 10. |
-| *Standard Library* | `os`, `sys`, `glob`, `csv`, `re`, `datetime`, `time`, `hashlib`, `base64`, `getpass`, `tempfile`, `threading`, `queue`, `tkinter`, `ctypes`, `typing` (bawaan Python). |
+| *Standard Library* | `os`, `sys`, `glob`, `csv`, `json`, `re`, `datetime`, `time`, `hashlib`, `base64`, `getpass`, `tempfile`, `threading`, `queue`, `tkinter`, `ctypes`, `typing` (bawaan Python). |
 
 ### Build `.exe` Sendiri
-- **Otomatis lewat GitHub Actions:** Setiap push ke `main` langsung menguji kedua versi, membangun **`DataWorkstation.exe`** (CLI stabil) & **`DataWorkstationGUI.exe`** (GUI desktop), melakukan *smoke test*, dan menerbitkan keduanya ke tab **Releases**.
+- **Otomatis lewat GitHub Actions:** Setiap push ke `main` langsung menguji kedua versi, membangun **`DataWorkstation.exe`** (CLI stabil) & **`DataWorkstationGUI.exe`** (v2.5 Turbo GUI), melakukan *smoke test*, dan menerbitkan keduanya otomatis ke tab **Releases (`latest`)**.
 - **Lokal di Windows:**
   ```powershell
   pip install -r requirements.txt pyinstaller
   # Build Versi CLI Stabil:
   pyinstaller --onefile --console --name DataWorkstation --collect-all cryptography --collect-submodules openpyxl --hidden-import openpyxl.cell._writer --hidden-import _cffi_backend data_workstation.py
-  # Build Versi GUI Desktop:
-  pyinstaller --onefile --windowed --name DataWorkstationGUI --hidden-import workstation_engine --collect-all cryptography --collect-submodules openpyxl --hidden-import openpyxl.cell._writer --hidden-import _cffi_backend --hidden-import tkinter --hidden-import tkinter.ttk --hidden-import tkinter.filedialog --hidden-import tkinter.messagebox data_workstation_gui.py
+  # Build Versi GUI Desktop (v2.5 Turbo):
+  pyinstaller --onefile --windowed --name DataWorkstationGUI --hidden-import workstation_engine --collect-all python_calamine --collect-submodules xlsxwriter --collect-all cryptography --collect-submodules openpyxl --hidden-import openpyxl.cell._writer --hidden-import _cffi_backend --hidden-import tkinter --hidden-import tkinter.ttk --hidden-import tkinter.filedialog --hidden-import tkinter.messagebox data_workstation_gui.py
   ```
 
 ---
 
 ## Info Tambahan
 
-- **File `.xls` lama (Excel 97–2003):** Simpan ulang sebagai `.xlsx` atau `.csv` terlebih dahulu karena `openpyxl` hanya mendukung `.xlsx`/`.xlsm`.
+- **Format Spreadsheet Didukung (GUI v2.5 Turbo):** `.xlsx`, `.xlsm`, `.xlsb` (Excel Binary), `.xls` (Excel 97–2003), `.ods` (LibreOffice Calc), `.csv`, `.txt`, `.dat`, `.prn`, serta ekspor `.json`.
 - **Lupa sandi Modul 10:** Tidak ada *backdoor* karena kunci dibuat langsung dari sandi Anda — simpan cadangan file penting.
 - **Uji otomatis:** Jalankan `python test_workstation.py` (CLI stabil) dan `python test_workstation_engine.py` (engine cepat GUI).
 

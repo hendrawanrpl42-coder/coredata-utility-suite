@@ -40,12 +40,13 @@ ERR = "#ff6b6b"
 TEXT = "#f1f3f5"
 MUTED = "#93a0b5"
 
-FORMAT_CHOICES = ["XLSX", "TXT", "CSV_MIN", "CSV_ALL"]
+FORMAT_CHOICES = ["XLSX", "TXT", "CSV_MIN", "CSV_ALL", "JSON"]
 FORMAT_LABELS = {
     "XLSX": "XLSX (Excel)",
     "TXT": "TXT (Tab-Separated)",
     "CSV_MIN": "CSV Standar",
     "CSV_ALL": "CSV Full Quote",
+    "JSON": "JSON (Array of Objects)",
 }
 
 
@@ -73,15 +74,18 @@ def handle_cli_flags(argv: List[str]) -> Optional[int]:
 
     if "--check" in argv:
         print(f"{eng.APP_NAME} {eng.APP_VERSION}")
-        print(f"openpyxl     : {'OK' if eng.OPENPYXL_AVAILABLE else 'MISSING'}")
-        print(f"cryptography : {'OK' if eng.CRYPTO_AVAILABLE else 'MISSING'}")
+        print(f"calamine(Rust): {'OK' if eng.CALAMINE_AVAILABLE else 'FALLBACK'}")
+        print(f"xlsxwriter    : {'OK' if eng.XLSXWRITER_AVAILABLE else 'FALLBACK'}")
+        print(f"openpyxl      : {'OK' if eng.OPENPYXL_AVAILABLE else 'MISSING'}")
+        print(f"cryptography  : {'OK' if eng.CRYPTO_AVAILABLE else 'MISSING'}")
         try:
             import tkinter  # noqa: F401
-            print("tkinter      : OK")
+            print("tkinter       : OK")
         except ImportError:
-            print("tkinter      : MISSING")
+            print("tkinter       : MISSING")
             return 1
-        return 0 if (eng.OPENPYXL_AVAILABLE and eng.CRYPTO_AVAILABLE) else 1
+        has_excel = eng.CALAMINE_AVAILABLE or eng.OPENPYXL_AVAILABLE
+        return 0 if (has_excel and eng.CRYPTO_AVAILABLE) else 1
 
     if "--self-test" in argv:
         idx = argv.index("--self-test")
@@ -89,8 +93,8 @@ def handle_cli_flags(argv: List[str]) -> Optional[int]:
         try:
             import tkinter as tk
             from tkinter import filedialog, messagebox, ttk  # noqa: F401
-            if not eng.OPENPYXL_AVAILABLE:
-                raise RuntimeError("openpyxl tidak tersedia di bundle EXE.")
+            if not (eng.CALAMINE_AVAILABLE or eng.OPENPYXL_AVAILABLE):
+                raise RuntimeError("Engine Excel (calamine/openpyxl) tidak tersedia di bundle EXE.")
             if not eng.CRYPTO_AVAILABLE:
                 raise RuntimeError("cryptography tidak tersedia di bundle EXE.")
             # Cek pembuatan & penutupan root window jika display tersedia
@@ -596,9 +600,16 @@ def launch_gui() -> int:
             dep_box.pack(fill="x", padx=10, pady=10)
             tk.Label(
                 dep_box,
-                text=f"openpyxl: {'OK' if eng.OPENPYXL_AVAILABLE else 'MISSING'}",
+                text=f"calamine (Rust): {'OK' if eng.CALAMINE_AVAILABLE else 'OFF'}",
                 bg=CARD,
-                fg=OK if eng.OPENPYXL_AVAILABLE else ERR,
+                fg=OK if eng.CALAMINE_AVAILABLE else WARN,
+                font=(self.mono_font[0], 8),
+            ).pack(anchor="w")
+            tk.Label(
+                dep_box,
+                text=f"xlsxwriter: {'OK' if eng.XLSXWRITER_AVAILABLE else 'OFF'}",
+                bg=CARD,
+                fg=OK if eng.XLSXWRITER_AVAILABLE else WARN,
                 font=(self.mono_font[0], 8),
             ).pack(anchor="w")
             tk.Label(
@@ -675,8 +686,8 @@ def launch_gui() -> int:
 
         def _browse_file(self, var: tk.StringVar, filetypes: Optional[List[Tuple[str, str]]] = None, on_pick: Optional[Callable[[str], None]] = None) -> None:
             fts = filetypes or [
-                ("Data Files", "*.xlsx *.xlsm *.csv *.txt *.dat *.prn"),
-                ("Excel", "*.xlsx *.xlsm"),
+                ("Data Files", "*.xlsx *.xlsm *.xlsb *.xls *.ods *.csv *.txt *.dat *.prn"),
+                ("Spreadsheet (Excel/ODS)", "*.xlsx *.xlsm *.xlsb *.xls *.ods"),
                 ("Text / CSV", "*.csv *.txt *.dat *.prn"),
                 ("All Files", "*.*"),
             ]
@@ -740,17 +751,19 @@ def launch_gui() -> int:
 
         def _register_nav_and_pages(self) -> None:
             items = [
-                ("home", "Dashboard", "Ringkasan & akses cepat 10 fitur"),
+                ("home", "Dashboard", "Ringkasan & akses cepat 12 fitur"),
                 ("m1", "[1]  File Splitter", "Pecah file besar menjadi beberapa bagian"),
                 ("m2", "[2]  Data Merger", "Gabungkan banyak file / 1 folder penuh"),
                 ("m3", "[3]  Data Validator", "Audit lintas sheet (8 mesin aturan otomatis)"),
-                ("m4", "[4]  File Converter", "Konversi silang .xlsx, .csv, dan .txt"),
+                ("m4", "[4]  File Converter", "Konversi silang Excel/ODS, CSV, TXT & JSON"),
                 ("m5", "[5]  Data Profiler", "Cek kesehatan kolom (% terisi, unik, spasi)"),
                 ("m6", "[6]  Data Searcher", "Cari kata kunci tanpa membuka dokumen"),
                 ("m7", "[7]  Whitespace Clean", "Deteksi & bersihkan spasi sampah"),
                 ("m8", "[8]  Fixed-Width Split", "Pecah string panjang per kolom (MID)"),
                 ("m9", "[9]  Fixed-Width Build", "Gabung & padding kolom (CONCAT)"),
                 ("m10", "[10] File Locker (AES)", "Enkripsi / dekripsi file secara aman"),
+                ("m11", "[11] Data Comparator", "Bandingkan 2 file (Diff Added/Removed/Changed)"),
+                ("m12", "[12] Dedupe & Filter", "Hapus duplikat & filter baris super cepat"),
             ]
 
             builders: Dict[str, Callable[[], ttk.Frame]] = {
@@ -765,11 +778,13 @@ def launch_gui() -> int:
                 "m8": self._build_m8_fw_splitter,
                 "m9": self._build_m9_fw_builder,
                 "m10": self._build_m10_locker,
+                "m11": self._build_m11_comparator,
+                "m12": self._build_m12_dedupe_filter,
             }
 
             for key, label, subtitle in items:
-                if key == "m8":
-                    tk.Frame(self.nav_holder, bg=BORDER, height=1).pack(fill="x", padx=6, pady=6)
+                if key in ("m8", "m11"):
+                    tk.Frame(self.nav_holder, bg=BORDER, height=1).pack(fill="x", padx=6, pady=5)
                 btn = tk.Button(
                     self.nav_holder,
                     text=label,
@@ -781,7 +796,7 @@ def launch_gui() -> int:
                     relief="flat",
                     bd=0,
                     padx=12,
-                    pady=7,
+                    pady=6,
                     font=("Segoe UI" if sys.platform.startswith("win") else "DejaVu Sans", 9),
                     cursor="hand2",
                     command=lambda k=key: self.show_page(k),
@@ -807,8 +822,31 @@ def launch_gui() -> int:
             self.scroll_area.scroll_top()
 
         # =====================================================================
-        # BACKGROUND WORKER ENGINE
+        # BACKGROUND WORKER ENGINE (ANTI-LAG / ANTI-NOT-RESPONDING)
         # =====================================================================
+        def _run_light_bg(
+            self,
+            label: str,
+            fn: Callable[[], Any],
+            on_success: Callable[[Any], None],
+            on_error: Optional[Callable[[str], None]] = None,
+        ) -> None:
+            """
+            Menjalankan tugas ringan (inspect header, load referensi Enum) di thread background
+            tanpa pernah memblokir mainloop Tkinter (anti Not Responding).
+            """
+            if not self.is_busy:
+                self.status_var.set(label)
+
+            def _worker() -> None:
+                try:
+                    res = fn()
+                    self.msg_queue.put(("light_done", res, on_success))
+                except Exception as exc:
+                    self.msg_queue.put(("light_error", f"{exc}", on_error))
+
+            threading.Thread(target=_worker, daemon=True).start()
+
         def _run_bg(
             self,
             label: str,
@@ -821,6 +859,7 @@ def launch_gui() -> int:
                 messagebox.showinfo("Sedang Memproses", "Tunggu proses saat ini selesai atau tekan tombol Batal.")
                 return
             self.is_busy = True
+            self._pb_is_indeterminate = indeterminate
             self.cancel_event.clear()
             self.task_started_at = time.perf_counter()
             self.status_var.set(label)
@@ -832,7 +871,13 @@ def launch_gui() -> int:
                 self.progressbar.configure(mode="determinate")
                 self.progress_var.set(0.0)
 
+            last_emit = [0.0]
+
             def _progress_cb(cur: int, tot: int, msg: str) -> None:
+                now = time.perf_counter()
+                if cur < tot and (now - last_emit[0]) < 0.08:
+                    return
+                last_emit[0] = now
                 self.msg_queue.put(("progress", cur, tot, msg))
 
             def _worker() -> None:
@@ -855,34 +900,45 @@ def launch_gui() -> int:
 
         def _finish_task(self) -> None:
             self.is_busy = False
+            self._pb_is_indeterminate = False
             self.task_started_at = None
             self.cancel_btn.configure(state="disabled")
             self.progressbar.stop()
             self.progressbar.configure(mode="determinate")
 
         def _poll_queue(self) -> None:
+            latest_progress: Optional[Tuple[int, int, str]] = None
             try:
                 while True:
                     msg = self.msg_queue.get_nowait()
                     kind = msg[0]
                     if kind == "progress":
-                        _, cur, tot, text = msg
-                        if tot > 0:
-                            self.progressbar.stop()
-                            self.progressbar.configure(mode="determinate")
-                            self.progress_var.set(min(100.0, (cur / tot) * 100.0))
-                        self.status_var.set(text)
+                        latest_progress = (msg[1], msg[2], msg[3])
+                    elif kind == "light_done":
+                        _, res, cb = msg
+                        cb(res)
+                    elif kind == "light_error":
+                        _, err_text, err_cb = msg
+                        if not self.is_busy:
+                            self.status_var.set(f"Error: {err_text}")
+                        if err_cb:
+                            err_cb(err_text)
+                        else:
+                            messagebox.showerror("Gagal Memuat", err_text)
                     elif kind == "done":
+                        latest_progress = None
                         _, res, cb = msg
                         self._finish_task()
                         self.progress_var.set(100.0)
                         cb(res)
                     elif kind == "cancelled":
+                        latest_progress = None
                         _, text = msg
                         self._finish_task()
                         self.progress_var.set(0.0)
                         self.status_var.set(text)
                     elif kind == "error":
+                        latest_progress = None
                         _, err_text, err_cb, _tb = msg
                         self._finish_task()
                         self.progress_var.set(0.0)
@@ -893,6 +949,17 @@ def launch_gui() -> int:
                             messagebox.showerror("Terjadi Kesalahan", err_text)
             except queue.Empty:
                 pass
+
+            if latest_progress is not None and self.is_busy:
+                cur, tot, text = latest_progress
+                if tot > 0:
+                    if getattr(self, "_pb_is_indeterminate", False):
+                        self.progressbar.stop()
+                        self.progressbar.configure(mode="determinate")
+                        self._pb_is_indeterminate = False
+                    self.progress_var.set(min(100.0, (cur / tot) * 100.0))
+                self.status_var.set(text)
+
             self.root.after(60, self._poll_queue)
 
         def _tick_timer(self) -> None:
@@ -913,13 +980,13 @@ def launch_gui() -> int:
         def _build_home_page(self) -> ttk.Frame:
             page = ttk.Frame(self.page_container, style="Main.TFrame")
 
-            hero = self._make_card(page, "Selamat Datang — Edisi GUI Desktop (v2.0)")
+            hero = self._make_card(page, f"Selamat Datang — Edisi GUI Desktop ({eng.APP_VERSION})")
             ttk.Label(
                 hero,
                 text=(
-                    "Semua 10 fitur Data Processing Workstation kini bisa dipakai cukup klik-klik tanpa perlu membuka dokumen Excel/CSV.\n"
-                    "Mesin pemrosesan baru menggunakan streaming Excel (read_only / write_only), single-pass Unique, set lookup O(1) untuk Enum,\n"
-                    "serta thread latar belakang agar jendela tetap responsif meski mengolah puluhan ribu baris."
+                    "12 utilitas pengolahan data kini berjalan dengan Rust Calamine Engine (membaca .xlsx/.xls/.xlsb/.ods 10–40x lebih cepat)\n"
+                    "dan XlsxWriter constant-memory streaming. Seluruh pemindaian file, referensi Enum/LOV, dan eksekusi berjalan 100% di\n"
+                    "background thread agar antarmuka selalu mulus dan bebas 'Not Responding' meski mengolah ratusan ribu baris."
                 ),
                 style="Card.TLabel",
                 justify="left",
@@ -930,28 +997,31 @@ def launch_gui() -> int:
             for txt, color in (
                 ("100% Gratis & Full Akses", OK),
                 ("100% Offline", ACCENT),
-                ("Fast Streaming Engine", WARN),
-                ("Versi CLI Stabil Tetap Terpisah", MUTED),
+                ("Rust Calamine + XlsxWriter", WARN),
+                ("Anti-Lag Async GUI", OK),
+                ("Support .XLS / .XLSB / .ODS", ACCENT),
             ):
                 tk.Label(pills, text=txt, bg=CARD_ALT, fg=color, padx=10, pady=4, font=(self.mono_font[0], 8, "bold")).pack(side="left", padx=(0, 8))
 
-            grid_card = self._make_card(page, "Pilih Modul Cepat")
+            grid_card = self._make_card(page, "Pilih Modul Cepat (12 Modul)")
             grid = ttk.Frame(grid_card, style="Card.TFrame")
             grid.pack(fill="x")
             for c in range(2):
                 grid.columnconfigure(c, weight=1, uniform="cards")
 
             cards = [
-                ("m1", "[1] File Splitter", "Pecah file ribuan baris jadi beberapa file rapi."),
-                ("m2", "[2] Data Merger", "Gabungkan banyak file, per prefix, atau 1 folder."),
-                ("m3", "[3] Data Validator (Unggulan)", "Audit lintas sheet dengan 8 mesin aturan otomatis."),
-                ("m4", "[4] File Converter", "Konversi silang XLSX, CSV Standar, Full Quote & TXT."),
+                ("m1", "[1] File Splitter", "Pecah file ratusan ribu baris jadi beberapa file rapi."),
+                ("m2", "[2] Data Merger", "Gabungkan banyak file, per prefix, atau 1 folder penuh."),
+                ("m3", "[3] Data Validator (Unggulan)", "Audit lintas sheet 8 mesin + Enum multi-kolom presisi."),
+                ("m4", "[4] File Converter", "Konversi silang Excel/XLS/XLSB/ODS, CSV, TXT & JSON."),
                 ("m5", "[5] Data Profiler", "Medical check-up kolom: % terisi, unik, spasi ekstra."),
-                ("m6", "[6] Data Searcher", "Cari transaksi spesifik cepat tanpa buka Excel."),
+                ("m6", "[6] Data Searcher", "Cari transaksi spesifik cepat + ekspor hasil ke Excel."),
                 ("m7", "[7] Whitespace Sanitizer", "Deteksi & bersihkan spasi sampah kiri/kanan."),
                 ("m8", "[8] Fixed-Width Splitter (MID)", "Pecah log teks presisi pakai template master."),
                 ("m9", "[9] Fixed-Width Builder (CONCAT)", "Susun & padding kolom menjadi string fixed-width."),
                 ("m10", "[10] File Locker (AES)", "Kunci & buka file rahasia dengan PBKDF2 + Fernet."),
+                ("m11", "[11] Data Comparator (Diff) — BARU", "Bandingkan 2 file: temukan Added, Removed & Changed."),
+                ("m12", "[12] Deduplicator & Filter — BARU", "Hapus baris duplikat & filter data cepat tanpa Excel."),
             ]
             for idx, (key, title, desc) in enumerate(cards):
                 r, c = divmod(idx, 2)
@@ -985,16 +1055,22 @@ def launch_gui() -> int:
             out_dir_var = tk.StringVar(value=os.getcwd())
 
             def _load_sheets(path: str) -> None:
-                try:
-                    info = eng.inspect_file_sheets(path, has_header=header_var.get())
+                hdr = header_var.get()
+
+                def _on_ok(info: Dict[str, List[str]]) -> None:
                     names = list(info.keys())
                     sheet_cb["values"] = names
                     if names:
                         sheet_var.set(names[0])
                     if not out_dir_var.get() or out_dir_var.get() == os.getcwd():
                         out_dir_var.set(os.path.dirname(path))
-                except Exception as exc:
-                    messagebox.showerror("Gagal Membaca File", str(exc))
+                    self.status_var.set(f"Memuat {len(names)} sheet dari {os.path.basename(path)}.")
+
+                self._run_light_bg(
+                    f"Memindai sheet {os.path.basename(path)}...",
+                    lambda: eng.inspect_file_sheets(path, has_header=hdr),
+                    on_success=_on_ok,
+                )
 
             self._add_file_row(grid, "File Sumber", in_var, 0, on_pick=_load_sheets)
             ttk.Label(grid, text="Sheet", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
@@ -1227,19 +1303,26 @@ def launch_gui() -> int:
                 _refresh_rules_tree()
 
             def _load_src(path: str) -> None:
-                try:
-                    info = eng.inspect_file_sheets(path, has_header=has_hdr_var.get())
+                hdr = has_hdr_var.get()
+
+                def _on_ok(info: Dict[str, List[str]]) -> None:
                     self.m3_sheets = info
-                    self.m3_rules = {s: eng.empty_sheet_rules() for s in info}
+                    # Pertahankan aturan yang sudah dibuat jika nama sheet masih cocok
+                    old_rules = dict(self.m3_rules)
+                    self.m3_rules = {s: old_rules.get(s, eng.empty_sheet_rules()) for s in info}
                     names = list(info.keys())
                     sheet_cb["values"] = names
-                    if names:
+                    if names and active_sheet_var.get() not in names:
                         active_sheet_var.set(names[0])
                     out_dir_var.set(os.path.dirname(path) or os.getcwd())
                     _refresh_col_widgets()
                     self.status_var.set(f"Memuat {len(names)} sheet dari {os.path.basename(path)}.")
-                except Exception as exc:
-                    messagebox.showerror("Gagal Membaca File", str(exc))
+
+                self._run_light_bg(
+                    f"Memindai sheet & header {os.path.basename(path)}...",
+                    lambda: eng.inspect_file_sheets(path, has_header=hdr),
+                    on_success=_on_ok,
+                )
 
             self._add_file_row(tg, "File Sumber", in_var, 0, on_pick=_load_src)
             ttk.Label(tg, text="Sheet Aktif", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
@@ -1407,102 +1490,218 @@ def launch_gui() -> int:
 
             ttk.Button(t4, text="+ Aturan IF-THEN", style="Accent.TButton", command=_add_ifthen).grid(row=2, column=0, columnspan=4, sticky="w", pady=(6, 0))
 
-            # Tab 5: Enum / LOV
+            # Tab 5: Enum / LOV (Fixed & Async)
             t5 = ttk.Frame(nb, style="Card.TFrame", padding=10)
             nb.add(t5, text="Enum / LOV")
             t5.columnconfigure(1, weight=1)
 
-            em_row = ttk.Frame(t5, style="Card.TFrame")
-            em_row.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 4))
-            ttk.Radiobutton(em_row, text="Input Manual (pisahkan koma)", value="manual", variable=enum_mode_var).pack(side="left", padx=(0, 12))
-            ttk.Radiobutton(em_row, text="Dari File Referensi (Excel/CSV/TXT)", value="file", variable=enum_mode_var).pack(side="left")
+            enum_ci_var = tk.BooleanVar(value=False)
+            enum_info_var = tk.StringVar(value="Mode Manual: ketik daftar nilai diizinkan dipisahkan koma.")
 
-            ttk.Label(t5, text="Kolom Target:", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
-            cb_ec = ttk.Combobox(t5, textvariable=enum_col_var, state="readonly", width=24)
-            cb_ec.grid(row=1, column=1, sticky="w", padx=4, pady=4)
+            em_row = ttk.Frame(t5, style="Card.TFrame")
+            em_row.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 6))
+            ttk.Radiobutton(em_row, text="Input Manual (pisahkan koma)", value="manual", variable=enum_mode_var, command=lambda: _toggle_enum_mode()).pack(side="left", padx=(0, 14))
+            ttk.Radiobutton(em_row, text="Dari File Referensi (Excel/CSV/TXT)", value="file", variable=enum_mode_var, command=lambda: _toggle_enum_mode()).pack(side="left", padx=(0, 14))
+            ttk.Checkbutton(em_row, text="Abaikan huruf besar/kecil", variable=enum_ci_var).pack(side="left")
+
+            # Container Mode Manual
+            manual_box = ttk.Frame(t5, style="Card.TFrame")
+            manual_box.grid(row=1, column=0, columnspan=3, sticky="ew")
+            manual_box.columnconfigure(1, weight=1)
+
+            ttk.Label(manual_box, text="Kolom Target:", style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=4, padx=(0, 8))
+            cb_ec = ttk.Combobox(manual_box, textvariable=enum_col_var, state="readonly", width=26)
+            cb_ec.grid(row=0, column=1, sticky="w", pady=4)
             col_combos.append(cb_ec)
 
-            ttk.Label(t5, text="Daftar Nilai (manual):", style="Card.TLabel").grid(row=2, column=0, sticky="w", pady=4)
-            ttk.Entry(t5, textvariable=enum_manual_var).grid(row=2, column=1, columnspan=2, sticky="ew", padx=4, pady=4)
+            ttk.Label(manual_box, text="Daftar Nilai (pisahkan koma):", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4, padx=(0, 8))
+            ttk.Entry(manual_box, textvariable=enum_manual_var).grid(row=1, column=1, sticky="ew", pady=4)
 
-            def _load_ref(path: str) -> None:
-                try:
-                    info = eng.inspect_file_sheets(path, has_header=enum_ref_hdr_var.get())
-                    self.m3_ref_sheets = info
-                    rnames = list(info.keys())
-                    ref_sheet_cb["values"] = rnames
-                    if rnames:
-                        enum_ref_sheet_var.set(rnames[0])
-                        _fill_ref_cols()
-                except Exception as exc:
-                    messagebox.showerror("Gagal Membaca Referensi", str(exc))
+            # Container Mode File Referensi
+            file_box = ttk.Frame(t5, style="Card.TFrame")
+            file_box.grid(row=2, column=0, columnspan=3, sticky="ew")
+            file_box.columnconfigure(1, weight=1)
 
             def _fill_ref_cols() -> None:
                 rcols = self.m3_ref_sheets.get(enum_ref_sheet_var.get(), [])
                 ref_col_lb.delete(0, "end")
                 for c in rcols:
                     ref_col_lb.insert("end", c)
+                enum_info_var.set(
+                    f"Referensi siap: {len(rcols)} kolom di sheet '{enum_ref_sheet_var.get()}'. "
+                    "Pilih kolom target & kolom referensi (urutan harus sama untuk multi-kolom)."
+                )
 
-            ttk.Label(t5, text="File Referensi:", style="Card.TLabel").grid(row=3, column=0, sticky="w", pady=4)
-            ttk.Entry(t5, textvariable=enum_ref_file_var).grid(row=3, column=1, sticky="ew", padx=4, pady=4)
-            ttk.Button(t5, text="Pilih...", command=lambda: self._browse_file(enum_ref_file_var, on_pick=_load_ref)).grid(row=3, column=2, pady=4)
+            def _load_ref(path: str) -> None:
+                hdr_ref = enum_ref_hdr_var.get()
+                enum_info_var.set(f"Memindai file referensi {os.path.basename(path)}...")
 
-            ttk.Label(t5, text="Sheet Referensi:", style="Card.TLabel").grid(row=4, column=0, sticky="w", pady=4)
-            ref_sheet_cb = ttk.Combobox(t5, textvariable=enum_ref_sheet_var, state="readonly")
-            ref_sheet_cb.grid(row=4, column=1, sticky="ew", padx=4, pady=4)
+                def _on_ref_ok(info: Dict[str, List[str]]) -> None:
+                    self.m3_ref_sheets = info
+                    rnames = list(info.keys())
+                    ref_sheet_cb["values"] = rnames
+                    if rnames:
+                        enum_ref_sheet_var.set(rnames[0])
+                        _fill_ref_cols()
+                    else:
+                        ref_col_lb.delete(0, "end")
+                        enum_info_var.set("File referensi tidak memiliki sheet/header yang terbaca.")
+
+                self._run_light_bg(
+                    f"Memindai file referensi {os.path.basename(path)}...",
+                    lambda: eng.inspect_file_sheets(path, has_header=hdr_ref),
+                    on_success=_on_ref_ok,
+                    on_error=lambda err: enum_info_var.set(f"Gagal membaca referensi: {err}"),
+                )
+
+            ttk.Label(file_box, text="File Referensi:", style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=4, padx=(0, 8))
+            ttk.Entry(file_box, textvariable=enum_ref_file_var).grid(row=0, column=1, sticky="ew", pady=4)
+            ttk.Button(file_box, text="Pilih...", command=lambda: self._browse_file(enum_ref_file_var, on_pick=_load_ref)).grid(row=0, column=2, padx=(6, 0), pady=4)
+
+            ttk.Label(file_box, text="Sheet Referensi:", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4, padx=(0, 8))
+            ref_sheet_cb = ttk.Combobox(file_box, textvariable=enum_ref_sheet_var, state="readonly")
+            ref_sheet_cb.grid(row=1, column=1, sticky="ew", pady=4)
             ref_sheet_cb.bind("<<ComboboxSelected>>", lambda _e: _fill_ref_cols())
-            ttk.Checkbutton(t5, text="Header", variable=enum_ref_hdr_var, command=lambda: enum_ref_file_var.get() and _load_ref(enum_ref_file_var.get())).grid(row=4, column=2, sticky="w")
+            ttk.Checkbutton(file_box, text="Ada Header", variable=enum_ref_hdr_var, command=lambda: enum_ref_file_var.get() and _load_ref(enum_ref_file_var.get())).grid(row=1, column=2, sticky="w", padx=(6, 0))
 
-            ttk.Label(t5, text="Kolom Referensi (multi=Ctrl):", style="CardMuted.TLabel").grid(row=5, column=0, sticky="nw", pady=4)
-            ref_col_lb = tk.Listbox(t5, selectmode="multiple", height=3, bg=CARD_ALT, fg=TEXT, selectbackground="#194350", bd=0, highlightthickness=1, highlightbackground=BORDER, exportselection=False)
-            ref_col_lb.grid(row=5, column=1, columnspan=2, sticky="ew", padx=4, pady=4)
+            map_cols = ttk.Frame(file_box, style="Card.TFrame")
+            map_cols.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(4, 2))
+            map_cols.columnconfigure(0, weight=1)
+            map_cols.columnconfigure(1, weight=1)
+
+            ttk.Label(map_cols, text="Kolom Target (Sheet Aktif — 1 atau multi):", style="CardMuted.TLabel").grid(row=0, column=0, sticky="w", padx=(0, 6))
+            ttk.Label(map_cols, text="Kolom Referensi (File Master — urutan sama):", style="CardMuted.TLabel").grid(row=0, column=1, sticky="w", padx=(6, 0))
+
+            enum_target_lb = tk.Listbox(map_cols, selectmode="multiple", height=4, bg=CARD_ALT, fg=TEXT, selectbackground="#194350", bd=0, highlightthickness=1, highlightbackground=BORDER, exportselection=False)
+            enum_target_lb.grid(row=1, column=0, sticky="ew", padx=(0, 6), pady=2)
+            comp_cols_lb.append(enum_target_lb)
+
+            ref_col_lb = tk.Listbox(map_cols, selectmode="multiple", height=4, bg=CARD_ALT, fg=TEXT, selectbackground="#194350", bd=0, highlightthickness=1, highlightbackground=BORDER, exportselection=False)
+            ref_col_lb.grid(row=1, column=1, sticky="ew", padx=(6, 0), pady=2)
+
+            ttk.Label(t5, textvariable=enum_info_var, style="CardMuted.TLabel").grid(row=3, column=0, columnspan=3, sticky="w", pady=(4, 4))
+
+            def _toggle_enum_mode() -> None:
+                if enum_mode_var.get() == "manual":
+                    file_box.grid_remove()
+                    manual_box.grid()
+                    enum_info_var.set("Mode Manual: pilih kolom target lalu ketik nilai yang diizinkan (pisahkan koma).")
+                else:
+                    manual_box.grid_remove()
+                    file_box.grid()
+                    if not enum_ref_file_var.get().strip():
+                        enum_info_var.set("Mode File Referensi: pilih file master (Excel/CSV/TXT), lalu pilih pasangan kolom Target & Referensi.")
+
+            _toggle_enum_mode()
+
+            add_enum_btn = ttk.Button(t5, text="+ Aturan Enum / LOV", style="Accent.TButton")
 
             def _add_enum() -> None:
                 sn = active_sheet_var.get()
                 if not sn:
+                    messagebox.showwarning("Belum Ada File", "Pilih file sumber & sheet aktif terlebih dahulu.")
                     return
+                ci_flag = bool(enum_ci_var.get())
+                sheet_cols = self.m3_sheets.get(sn, [])
+
                 if enum_mode_var.get() == "manual":
-                    col = enum_col_var.get()
+                    col = enum_col_var.get().strip()
                     raw_vals = [x.strip() for x in enum_manual_var.get().split(",") if x.strip()]
                     if not col or not raw_vals:
                         messagebox.showwarning("Input Kurang", "Pilih kolom target dan isi nilai yang diizinkan (pisahkan koma).")
                         return
+                    allowed = {v.casefold() for v in raw_vals} if ci_flag else set(raw_vals)
                     _ensure_sheet_rules(sn)["enum_rules"].append({
                         "is_multi": False,
                         "col_names": [col],
                         "col_name": col,
-                        "allowed_set": set(raw_vals),
+                        "case_insensitive": ci_flag,
+                        "ref_cols": [],
+                        "allowed_set": allowed,
                     })
                     enum_manual_var.set("")
-                else:
-                    rfile = enum_ref_file_var.get().strip()
-                    rsheet = enum_ref_sheet_var.get().strip() or None
-                    rcols = [ref_col_lb.get(i) for i in ref_col_lb.curselection()]
-                    if not rfile or not rcols:
-                        messagebox.showwarning("Input Kurang", "Pilih file referensi dan minimal 1 kolom referensi.")
-                        return
-                    if len(rcols) == 1:
-                        target_cols = [enum_col_var.get() or rcols[0]]
-                        is_multi = False
-                        disp_name = target_cols[0]
+                    enum_info_var.set(f"Aturan Enum manual ditambahkan untuk [{col}] ({len(allowed)} nilai).")
+                    _refresh_rules_tree()
+                    return
+
+                rfile = enum_ref_file_var.get().strip()
+                rsheet = enum_ref_sheet_var.get().strip() or None
+                rcols = [ref_col_lb.get(i) for i in ref_col_lb.curselection()]
+                tcols = [enum_target_lb.get(i) for i in enum_target_lb.curselection()]
+                if not rfile or not rcols:
+                    messagebox.showwarning("Input Kurang", "Pilih file referensi dan minimal 1 kolom referensi.")
+                    return
+
+                # Resolusi kolom target secara eksplisit & aman (tidak pernah diam-diam terlewati!)
+                if not tcols:
+                    if all(c in sheet_cols for c in rcols):
+                        tcols = list(rcols)
+                    elif len(rcols) == 1 and enum_col_var.get() in sheet_cols:
+                        tcols = [enum_col_var.get()]
                     else:
-                        target_cols = rcols
-                        is_multi = True
-                        disp_name = f"Kombinasi [{', '.join(rcols)}]"
-                    try:
-                        allowed = eng.load_enum_reference_set(rfile, rsheet, rcols, has_header=enum_ref_hdr_var.get())
-                    except Exception as exc:
-                        messagebox.showerror("Gagal Memuat Referensi", str(exc))
+                        messagebox.showwarning(
+                            "Pilih Kolom Target",
+                            "Nama kolom referensi tidak sama persis dengan sheet aktif.\n\n"
+                            f"Silakan pilih {len(rcols)} Kolom Target di kotak sebelah kiri "
+                            "sesuai urutan Kolom Referensi yang dipilih.",
+                        )
+                        return
+
+                if len(tcols) != len(rcols):
+                    messagebox.showwarning(
+                        "Jumlah Kolom Tidak Sama",
+                        f"Anda memilih {len(tcols)} Kolom Target ({', '.join(tcols)}) "
+                        f"tetapi {len(rcols)} Kolom Referensi ({', '.join(rcols)}).\n\n"
+                        "Pastikan jumlah dan urutan keduanya sama.",
+                    )
+                    return
+
+                is_multi = len(tcols) > 1
+                disp_name = f"Kombinasi [{', '.join(tcols)}]" if is_multi else tcols[0]
+                hdr_ref = enum_ref_hdr_var.get()
+
+                add_enum_btn.configure(state="disabled")
+                enum_info_var.set(f"Memuat daftar referensi dari {os.path.basename(rfile)}...")
+
+                def _on_loaded(allowed: set) -> None:
+                    add_enum_btn.configure(state="normal")
+                    if not allowed:
+                        enum_info_var.set("Peringatan: tidak ada nilai referensi non-kosong yang ditemukan.")
+                        messagebox.showwarning("Referensi Kosong", "Tidak ditemukan nilai non-kosong pada kolom referensi yang dipilih.")
                         return
                     _ensure_sheet_rules(sn)["enum_rules"].append({
                         "is_multi": is_multi,
-                        "col_names": target_cols,
+                        "col_names": list(tcols),
                         "col_name": disp_name,
+                        "case_insensitive": ci_flag,
+                        "ref_cols": list(rcols),
                         "allowed_set": allowed,
                     })
-                _refresh_rules_tree()
+                    sample_items = list(allowed)[:4]
+                    sample_txt = ", ".join(
+                        (" + ".join(x) if isinstance(x, tuple) else str(x)) for x in sample_items
+                    )
+                    enum_info_var.set(
+                        f"Berhasil memuat {len(allowed):,} nilai referensi untuk [{disp_name}] (contoh: {sample_txt})."
+                    )
+                    _refresh_rules_tree()
 
-            ttk.Button(t5, text="+ Aturan Enum / LOV", style="Accent.TButton", command=_add_enum).grid(row=6, column=1, sticky="w", padx=4, pady=(4, 0))
+                def _on_err(err: str) -> None:
+                    add_enum_btn.configure(state="normal")
+                    enum_info_var.set(f"Gagal memuat referensi: {err}")
+                    messagebox.showerror("Gagal Memuat Referensi", err)
+
+                self._run_light_bg(
+                    f"Memuat referensi Enum dari {os.path.basename(rfile)}...",
+                    lambda: eng.load_enum_reference_set(
+                        rfile, rsheet, rcols, has_header=hdr_ref, case_insensitive=ci_flag
+                    ),
+                    on_success=_on_loaded,
+                    on_error=_on_err,
+                )
+
+            add_enum_btn.configure(command=_add_enum)
+            add_enum_btn.grid(row=4, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
             # Kartu 3: Daftar aturan aktif
             list_card = self._make_card(page, "3. Daftar Aturan Aktif")
@@ -1550,7 +1749,9 @@ def launch_gui() -> int:
                         r_tree.insert("", "end", values=(sn, "IF-THEN", it["target_col"], desc))
                         rule_meta.append((sn, "if_then_rules", idx))
                     for idx, en in enumerate(rd["enum_rules"]):
-                        r_tree.insert("", "end", values=(sn, "Enum / LOV", en["col_name"], f"{len(en['allowed_set'])} nilai referensi"))
+                        ci_tag = " [CI]" if en.get("case_insensitive") else ""
+                        ref_info = f" | Ref: {', '.join(en['ref_cols'])}" if en.get("ref_cols") else ""
+                        r_tree.insert("", "end", values=(sn, "Enum / LOV", en["col_name"], f"{len(en['allowed_set']):,} nilai referensi{ci_tag}{ref_info}"))
                         rule_meta.append((sn, "enum_rules", idx))
 
             def _del_selected_rule() -> None:
@@ -1753,6 +1954,13 @@ def launch_gui() -> int:
 
             tab_err = ttk.Frame(res_nb, style="Card.TFrame")
             res_nb.add(tab_err, text="Tabel Baris Error (maks. 500)")
+            err_filter_bar = ttk.Frame(tab_err, style="Card.TFrame")
+            err_filter_bar.pack(fill="x", pady=(4, 4))
+            err_filter_var = tk.StringVar()
+            ttk.Label(err_filter_bar, text="Filter cepat error:", style="CardMuted.TLabel").pack(side="left", padx=(4, 6))
+            err_filter_entry = ttk.Entry(err_filter_bar, textvariable=err_filter_var, width=36)
+            err_filter_entry.pack(side="left", padx=(0, 6))
+
             err_tree = ttk.Treeview(tab_err, columns=("sheet", "baris", "alasan"), show="headings", height=10)
             err_tree.heading("sheet", text="Sheet")
             err_tree.heading("baris", text="Baris")
@@ -1762,19 +1970,39 @@ def launch_gui() -> int:
             err_tree.column("alasan", width=650, anchor="w")
             err_tree.pack(fill="both", expand=True)
 
+            def _render_err_tree(*_args: Any) -> None:
+                for item in err_tree.get_children():
+                    err_tree.delete(item)
+                if not self.m3_last_result:
+                    return
+                q = err_filter_var.get().strip().lower()
+                shown = 0
+                for e in self.m3_last_result.get("errors", []):
+                    if q and (q not in str(e["alasan"]).lower() and q not in str(e["sheet"]).lower() and q not in str(e["baris"])):
+                        continue
+                    err_tree.insert("", "end", values=(e["sheet"], e["baris"], e["alasan"]))
+                    shown += 1
+                    if shown >= 500:
+                        break
+
+            err_filter_var.trace_add("write", _render_err_tree)
+
             def _on_done(r: Dict[str, Any]) -> None:
                 self.m3_last_result = r
                 self._log_to_text(rep_box, r["report_text"])
-                for item in err_tree.get_children():
-                    err_tree.delete(item)
-                for e in r["errors"][:500]:
-                    err_tree.insert("", "end", values=(e["sheet"], e["baris"], e["alasan"]))
+                _render_err_tree()
                 extra = ""
                 if r["output_files"]:
                     extra = " | Output: " + ", ".join(os.path.basename(f) for f in r["output_files"])
                 self.status_var.set(
                     f"Audit selesai ({r['elapsed']:.2f} dtk): {r['total_rows']:,} baris dipindai, {r['error_rows']:,} error{extra}"
                 )
+                if r.get("warnings"):
+                    messagebox.showwarning(
+                        "Peringatan Konfigurasi Aturan",
+                        "Sebagian aturan dilewati karena sheet/kolom tidak ditemukan:\n\n- "
+                        + "\n- ".join(r["warnings"][:10]),
+                    )
 
             def _run_audit() -> None:
                 path = in_var.get().strip()
@@ -1838,14 +2066,21 @@ def launch_gui() -> int:
             out_dir_var = tk.StringVar(value=os.getcwd())
 
             def _load(path: str) -> None:
-                try:
-                    names = list(eng.inspect_file_sheets(path, has_header=hdr_var.get()).keys())
+                hdr = hdr_var.get()
+
+                def _on_ok(info: Dict[str, List[str]]) -> None:
+                    names = list(info.keys())
                     cb_sheet["values"] = names
                     if names:
                         sheet_var.set(names[0])
                     out_dir_var.set(os.path.dirname(path) or os.getcwd())
-                except Exception as exc:
-                    messagebox.showerror("Gagal Membaca File", str(exc))
+                    self.status_var.set(f"Memuat {len(names)} sheet dari {os.path.basename(path)}.")
+
+                self._run_light_bg(
+                    f"Memindai sheet {os.path.basename(path)}...",
+                    lambda: eng.inspect_file_sheets(path, has_header=hdr),
+                    on_success=_on_ok,
+                )
 
             self._add_file_row(grid, "File Sumber", in_var, 0, on_pick=_load)
             ttk.Label(grid, text="Sheet", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
@@ -1874,7 +2109,7 @@ def launch_gui() -> int:
                 hdr = hdr_var.get()
                 self._run_bg(
                     "Mengonversi file...",
-                    lambda _cb, ev: eng.convert_file(path, sname, fmt, out_dir, oname, has_header=hdr, cancel_event=ev),
+                    lambda cb, ev: eng.convert_file(path, sname, fmt, out_dir, oname, has_header=hdr, cancel_event=ev, progress_cb=cb),
                     on_success=lambda r: (
                         self.status_var.set(f"Konversi selesai dalam {r['elapsed']:.2f} dtk."),
                         self._log_to_text(
@@ -1884,7 +2119,6 @@ def launch_gui() -> int:
                             f"[OK] Output       : {r['output_file']}",
                         ),
                     ),
-                    indeterminate=True,
                 )
 
             ttk.Button(card, text="Konversi Sekarang", style="Accent.TButton", command=_run).pack(anchor="e", pady=(10, 0))
@@ -1905,12 +2139,19 @@ def launch_gui() -> int:
             hdr_var = tk.BooleanVar(value=True)
 
             def _load(path: str) -> None:
-                try:
-                    names = list(eng.inspect_file_sheets(path, has_header=hdr_var.get()).keys())
+                hdr = hdr_var.get()
+
+                def _on_ok(info: Dict[str, List[str]]) -> None:
+                    names = list(info.keys())
                     cb_sheet["values"] = ["(Semua Sheet)"] + names
                     sheet_var.set("(Semua Sheet)")
-                except Exception as exc:
-                    messagebox.showerror("Gagal Membaca File", str(exc))
+                    self.status_var.set(f"Memuat {len(names)} sheet dari {os.path.basename(path)}.")
+
+                self._run_light_bg(
+                    f"Memindai sheet {os.path.basename(path)}...",
+                    lambda: eng.inspect_file_sheets(path, has_header=hdr),
+                    on_success=_on_ok,
+                )
 
             self._add_file_row(grid, "File Sumber", in_var, 0, on_pick=_load)
             ttk.Label(grid, text="Sheet", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
@@ -1965,9 +2206,8 @@ def launch_gui() -> int:
 
                 self._run_bg(
                     "Menganalisis kualitas data...",
-                    lambda _cb, ev: eng.profile_file(path, sheet_name=sel_sheet, has_header=hdr, cancel_event=ev),
+                    lambda cb, ev: eng.profile_file(path, sheet_name=sel_sheet, has_header=hdr, cancel_event=ev, progress_cb=cb),
                     on_success=_done,
-                    indeterminate=True,
                 )
 
             def _export_csv() -> None:
@@ -2007,6 +2247,7 @@ def launch_gui() -> int:
             scope_var = tk.StringVar(value="(Semua Kolom)")
             kw_var = tk.StringVar()
             hdr_var = tk.BooleanVar(value=True)
+            export_all_var = tk.BooleanVar(value=False)
             sheets_cache: Dict[str, List[str]] = {}
 
             def _update_cols() -> None:
@@ -2015,8 +2256,9 @@ def launch_gui() -> int:
                 scope_var.set("(Semua Kolom)")
 
             def _load(path: str) -> None:
-                try:
-                    info = eng.inspect_file_sheets(path, has_header=hdr_var.get())
+                hdr = hdr_var.get()
+
+                def _on_ok(info: Dict[str, List[str]]) -> None:
                     sheets_cache.clear()
                     sheets_cache.update(info)
                     names = list(info.keys())
@@ -2024,8 +2266,13 @@ def launch_gui() -> int:
                     if names:
                         sheet_var.set(names[0])
                     _update_cols()
-                except Exception as exc:
-                    messagebox.showerror("Gagal Membaca File", str(exc))
+                    self.status_var.set(f"Memuat {len(names)} sheet dari {os.path.basename(path)}.")
+
+                self._run_light_bg(
+                    f"Memindai sheet {os.path.basename(path)}...",
+                    lambda: eng.inspect_file_sheets(path, has_header=hdr),
+                    on_success=_on_ok,
+                )
 
             self._add_file_row(grid, "File Sumber", in_var, 0, on_pick=_load)
             ttk.Label(grid, text="Sheet", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
@@ -2041,6 +2288,7 @@ def launch_gui() -> int:
             ttk.Label(grid, text="Kata Kunci", style="Card.TLabel").grid(row=3, column=0, sticky="w", pady=4)
             kw_entry = ttk.Entry(grid, textvariable=kw_var)
             kw_entry.grid(row=3, column=1, sticky="ew", pady=4)
+            ttk.Checkbutton(grid, text="Simpan semua hasil ke .XLSX", variable=export_all_var).grid(row=3, column=2, sticky="w", padx=(8, 0))
 
             res_card = self._make_card(page, "Hasil Pencarian")
             res_tree = ttk.Treeview(res_card, columns=("baris", "isi"), show="headings", height=9)
@@ -2073,6 +2321,8 @@ def launch_gui() -> int:
                 sname = sheet_var.get().strip() or None
                 tcol = None if scope_var.get() == "(Semua Kolom)" else scope_var.get()
                 hdr = hdr_var.get()
+                exp_dir = os.path.dirname(path) if export_all_var.get() else None
+                exp_fmt = "XLSX" if export_all_var.get() else None
 
                 def _done(r: Dict[str, Any]) -> None:
                     self.m6_last_result = r
@@ -2080,15 +2330,23 @@ def launch_gui() -> int:
                         res_tree.delete(item)
                     for rnum, rdata in r["matches"]:
                         res_tree.insert("", "end", values=(rnum, " | ".join(str(x) for x in rdata)))
-                    self._log_to_text(detail_box, "Klik salah satu baris di atas untuk melihat detail lengkap per kolom." if r["matches"] else "Tidak ada data yang cocok.")
+                    extra = f"\n[OK] Seluruh hasil diekspor ke: {r['output_file']}" if r.get("output_file") else ""
+                    if r.get("output_file"):
+                        self.last_output_dir = os.path.dirname(r["output_file"])
+                    self._log_to_text(
+                        detail_box,
+                        ("Klik salah satu baris di atas untuk melihat detail lengkap per kolom." if r["matches"] else "Tidak ada data yang cocok.") + extra,
+                    )
                     trunc = " (menampilkan 500 pertama)" if r["truncated"] else ""
                     self.status_var.set(f"Ditemukan {r['total_matches']:,} baris cocok{trunc} dalam {r['elapsed']:.2f} dtk.")
 
                 self._run_bg(
                     "Mencari data...",
-                    lambda _cb, ev: eng.search_rows(path, sname, kw, target_column=tcol, has_header=hdr, cancel_event=ev),
+                    lambda cb, ev: eng.search_rows(
+                        path, sname, kw, target_column=tcol, has_header=hdr,
+                        cancel_event=ev, progress_cb=cb, export_dir=exp_dir, export_fmt=exp_fmt,
+                    ),
                     on_success=_done,
-                    indeterminate=True,
                 )
 
             def _export() -> None:
@@ -2131,14 +2389,21 @@ def launch_gui() -> int:
             out_dir_var = tk.StringVar(value=os.getcwd())
 
             def _load(path: str) -> None:
-                try:
-                    names = list(eng.inspect_file_sheets(path, has_header=hdr_var.get()).keys())
+                hdr = hdr_var.get()
+
+                def _on_ok(info: Dict[str, List[str]]) -> None:
+                    names = list(info.keys())
                     cb_sheet["values"] = names
                     if names:
                         sheet_var.set(names[0])
                     out_dir_var.set(os.path.dirname(path) or os.getcwd())
-                except Exception as exc:
-                    messagebox.showerror("Gagal Membaca File", str(exc))
+                    self.status_var.set(f"Memuat {len(names)} sheet dari {os.path.basename(path)}.")
+
+                self._run_light_bg(
+                    f"Memindai sheet {os.path.basename(path)}...",
+                    lambda: eng.inspect_file_sheets(path, has_header=hdr),
+                    on_success=_on_ok,
+                )
 
             self._add_file_row(grid, "File Sumber", in_var, 0, on_pick=_load)
             ttk.Label(grid, text="Sheet", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
@@ -2185,9 +2450,8 @@ def launch_gui() -> int:
 
                 self._run_bg(
                     "Mendeteksi spasi ekstra...",
-                    lambda _cb, ev: eng.analyze_whitespace(path, sname, has_header=hdr, cancel_event=ev),
+                    lambda cb, ev: eng.analyze_whitespace(path, sname, has_header=hdr, cancel_event=ev, progress_cb=cb),
                     on_success=_done,
-                    indeterminate=True,
                 )
 
             sel_bar = ttk.Frame(an_card, style="Card.TFrame")
@@ -2570,8 +2834,9 @@ def launch_gui() -> int:
                 _rebuild_mapping()
 
             def _load(path: str) -> None:
-                try:
-                    info = eng.inspect_file_sheets(path, has_header=has_hdr_var.get())
+                hdr = has_hdr_var.get()
+
+                def _on_ok(info: Dict[str, List[str]]) -> None:
                     s_cache.clear()
                     s_cache.update(info)
                     names = list(info.keys())
@@ -2580,8 +2845,13 @@ def launch_gui() -> int:
                         sheet_var.set(names[0])
                     _upd_headers()
                     out_dir_var.set(os.path.dirname(path) or os.getcwd())
-                except Exception as exc:
-                    messagebox.showerror("Gagal Membaca File", str(exc))
+                    self.status_var.set(f"Memuat {len(names)} sheet dari {os.path.basename(path)}.")
+
+                self._run_light_bg(
+                    f"Memindai sheet {os.path.basename(path)}...",
+                    lambda: eng.inspect_file_sheets(path, has_header=hdr),
+                    on_success=_on_ok,
+                )
 
             self._add_file_row(sg, "File Sumber", in_var, 0, on_pick=_load)
             ttk.Label(sg, text="Sheet", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
@@ -2734,6 +3004,335 @@ def launch_gui() -> int:
                 self._run_bg(act_label, fn, on_success=_done, indeterminate=True)
 
             ttk.Button(card, text="Jalankan Enkripsi / Dekripsi", style="Accent.TButton", command=_run).pack(anchor="e")
+            return page
+
+        # =====================================================================
+        # MODUL 11: DATA COMPARATOR / DIFF (BANDINGKAN 2 FILE)
+        # =====================================================================
+        def _build_m11_comparator(self) -> ttk.Frame:
+            page = ttk.Frame(self.page_container, style="Main.TFrame")
+            card = self._make_card(page, "1. Pilih 2 File yang Akan Dibandingkan (Baseline vs Terbaru)")
+            grid = ttk.Frame(card, style="Card.TFrame")
+            grid.pack(fill="x")
+            grid.columnconfigure(1, weight=1)
+
+            file_a_var = tk.StringVar()
+            sheet_a_var = tk.StringVar()
+            file_b_var = tk.StringVar()
+            sheet_b_var = tk.StringVar()
+            hdr_var = tk.BooleanVar(value=True)
+            ignore_case_var = tk.BooleanVar(value=False)
+            ignore_ws_var = tk.BooleanVar(value=True)
+            export_xlsx_var = tk.BooleanVar(value=True)
+            out_name_var = tk.StringVar(value="hasil_diff")
+            out_dir_var = tk.StringVar(value=os.getcwd())
+
+            cache_a: Dict[str, List[str]] = {}
+            cache_b: Dict[str, List[str]] = {}
+
+            def _refresh_common_keys() -> None:
+                cols_a = cache_a.get(sheet_a_var.get(), [])
+                cols_b = cache_b.get(sheet_b_var.get(), [])
+                common = [c for c in cols_a if c in cols_b] if cols_b else list(cols_a)
+                key_lb.delete(0, "end")
+                for c in common:
+                    key_lb.insert("end", c)
+
+            def _load_a(path: str) -> None:
+                hdr = hdr_var.get()
+
+                def _ok(info: Dict[str, List[str]]) -> None:
+                    cache_a.clear()
+                    cache_a.update(info)
+                    names = list(info.keys())
+                    cb_sa["values"] = names
+                    if names:
+                        sheet_a_var.set(names[0])
+                    _refresh_common_keys()
+                    self.status_var.set(f"File A dimuat ({len(names)} sheet).")
+
+                self._run_light_bg(
+                    f"Memindai File A ({os.path.basename(path)})...",
+                    lambda: eng.inspect_file_sheets(path, has_header=hdr),
+                    on_success=_ok,
+                )
+
+            def _load_b(path: str) -> None:
+                hdr = hdr_var.get()
+
+                def _ok(info: Dict[str, List[str]]) -> None:
+                    cache_b.clear()
+                    cache_b.update(info)
+                    names = list(info.keys())
+                    cb_sb["values"] = names
+                    if names:
+                        sheet_b_var.set(names[0])
+                    out_dir_var.set(os.path.dirname(path) or os.getcwd())
+                    _refresh_common_keys()
+                    self.status_var.set(f"File B dimuat ({len(names)} sheet).")
+
+                self._run_light_bg(
+                    f"Memindai File B ({os.path.basename(path)})...",
+                    lambda: eng.inspect_file_sheets(path, has_header=hdr),
+                    on_success=_ok,
+                )
+
+            self._add_file_row(grid, "File A (Lama / Baseline)", file_a_var, 0, on_pick=_load_a)
+            ttk.Label(grid, text="Sheet File A", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            cb_sa = ttk.Combobox(grid, textvariable=sheet_a_var, state="readonly")
+            cb_sa.grid(row=1, column=1, sticky="ew", pady=4)
+            cb_sa.bind("<<ComboboxSelected>>", lambda _e: _refresh_common_keys())
+
+            self._add_file_row(grid, "File B (Baru / Pembanding)", file_b_var, 2, on_pick=_load_b)
+            ttk.Label(grid, text="Sheet File B", style="Card.TLabel").grid(row=3, column=0, sticky="w", pady=4)
+            cb_sb = ttk.Combobox(grid, textvariable=sheet_b_var, state="readonly")
+            cb_sb.grid(row=3, column=1, sticky="ew", pady=4)
+            cb_sb.bind("<<ComboboxSelected>>", lambda _e: _refresh_common_keys())
+
+            ttk.Label(
+                grid,
+                text="Kolom Kunci (kosongkan = bandingkan baris per baris; pilih 1+ = Key-Based Diff):",
+                style="CardMuted.TLabel",
+            ).grid(row=4, column=0, columnspan=3, sticky="w", pady=(8, 2))
+            key_lb = tk.Listbox(grid, selectmode="multiple", height=4, bg=CARD_ALT, fg=TEXT, selectbackground="#194350", bd=0, highlightthickness=1, highlightbackground=BORDER, exportselection=False)
+            key_lb.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(0, 6))
+
+            opt_row = ttk.Frame(card, style="Card.TFrame")
+            opt_row.pack(fill="x", pady=(2, 6))
+            ttk.Checkbutton(opt_row, text="Ada Header", variable=hdr_var).pack(side="left", padx=(0, 12))
+            ttk.Checkbutton(opt_row, text="Abaikan Huruf Besar/Kecil", variable=ignore_case_var).pack(side="left", padx=(0, 12))
+            ttk.Checkbutton(opt_row, text="Abaikan Spasi Kiri/Kanan", variable=ignore_ws_var).pack(side="left", padx=(0, 12))
+            ttk.Checkbutton(opt_row, text="Ekspor Laporan Multi-Sheet .XLSX", variable=export_xlsx_var).pack(side="left")
+
+            og = ttk.Frame(card, style="Card.TFrame")
+            og.pack(fill="x")
+            og.columnconfigure(1, weight=1)
+            ttk.Label(og, text="Nama Output", style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=4)
+            ttk.Entry(og, textvariable=out_name_var).grid(row=0, column=1, sticky="ew", pady=4)
+            self._add_file_row(og, "Folder Output", out_dir_var, 1, is_dir=True)
+
+            res_card = self._make_card(page, "Hasil Perbandingan (Diff)")
+            summary_box = self._make_log_box(res_card, height=6)
+
+            diff_tree = ttk.Treeview(res_card, columns=("kunci", "baris_a", "baris_b", "perubahan"), show="headings", height=9)
+            for cid, text, w, anc in (
+                ("kunci", "Kunci / Baris", 180, "w"),
+                ("baris_a", "Baris A", 70, "center"),
+                ("baris_b", "Baris B", 70, "center"),
+                ("perubahan", "Detail Perubahan (Lama -> Baru)", 520, "w"),
+            ):
+                diff_tree.heading(cid, text=text)
+                diff_tree.column(cid, width=w, anchor=anc)
+            diff_tree.pack(fill="both", expand=True, pady=(8, 0))
+
+            def _run() -> None:
+                fa = file_a_var.get().strip()
+                fb = file_b_var.get().strip()
+                if not fa or not fb:
+                    messagebox.showwarning("Input Kurang", "Pilih File A dan File B terlebih dahulu.")
+                    return
+                keys = [key_lb.get(i) for i in key_lb.curselection()]
+                sa = sheet_a_var.get().strip() or None
+                sb = sheet_b_var.get().strip() or None
+                odir = out_dir_var.get().strip() or os.path.dirname(fb)
+                self.last_output_dir = odir
+
+                def _done(r: Dict[str, Any]) -> None:
+                    for item in diff_tree.get_children():
+                        diff_tree.delete(item)
+                    for c in r["changed_preview"]:
+                        diff_tree.insert("", "end", values=(c["key"], c["row_a"], c["row_b"], c["detail"]))
+                    out_line = f"\n[OK] Laporan Excel : {r['output_file']}" if r.get("output_file") else ""
+                    self._log_to_text(
+                        summary_box,
+                        f"[OK] Baris File A (Lama)      : {r['rows_a']:,}\n"
+                        f"[OK] Baris File B (Baru)      : {r['rows_b']:,}\n"
+                        f"[OK] Sama (Unchanged)         : {r['unchanged']:,}\n"
+                        f"[WARN] Berubah (Changed)      : {r['changed']:,}\n"
+                        f"[INFO] Ditambahkan (Added)    : {r['added']:,}\n"
+                        f"[INFO] Dihapus (Removed)      : {r['removed']:,}\n"
+                        f"[OK] Waktu proses             : {r['elapsed']:.2f} detik{out_line}",
+                    )
+                    self.status_var.set(
+                        f"Diff selesai ({r['elapsed']:.2f} dtk): {r['changed']:,} berubah, {r['added']:,} ditambah, {r['removed']:,} dihapus."
+                    )
+
+                self._run_bg(
+                    "Membandingkan 2 file...",
+                    lambda cb, ev: eng.compare_files(
+                        fa, sa, fb, sb,
+                        key_cols=keys,
+                        has_header=hdr_var.get(),
+                        ignore_case=ignore_case_var.get(),
+                        ignore_whitespace=ignore_ws_var.get(),
+                        output_dir=odir,
+                        output_name=out_name_var.get().strip() or "hasil_diff",
+                        export_excel=export_xlsx_var.get(),
+                        cancel_event=ev,
+                        progress_cb=cb,
+                    ),
+                    on_success=_done,
+                )
+
+            ttk.Button(card, text="Bandingkan Sekarang", style="Accent.TButton", command=_run).pack(anchor="e", pady=(10, 0))
+            return page
+
+        # =====================================================================
+        # MODUL 12: QUICK DEDUPLICATOR & FILTER
+        # =====================================================================
+        def _build_m12_dedupe_filter(self) -> ttk.Frame:
+            page = ttk.Frame(self.page_container, style="Main.TFrame")
+            card = self._make_card(page, "1. File Sumber & Pengaturan Deduplikasi / Filter")
+            grid = ttk.Frame(card, style="Card.TFrame")
+            grid.pack(fill="x")
+            grid.columnconfigure(1, weight=1)
+
+            in_var = tk.StringVar()
+            sheet_var = tk.StringVar()
+            hdr_var = tk.BooleanVar(value=True)
+            dedupe_on_var = tk.BooleanVar(value=True)
+            keep_var = tk.StringVar(value="first")
+            export_dupes_var = tk.BooleanVar(value=True)
+            ci_var = tk.BooleanVar(value=True)
+            filter_col_var = tk.StringVar()
+            filter_op_var = tk.StringVar(value=eng.FILTER_OPERATORS["none"])
+            filter_val_var = tk.StringVar()
+            fmt_var = tk.StringVar(value=FORMAT_LABELS["XLSX"])
+            out_name_var = tk.StringVar(value="hasil_bersih")
+            out_dir_var = tk.StringVar(value=os.getcwd())
+            s_cache: Dict[str, List[str]] = {}
+
+            def _upd_cols() -> None:
+                cols = s_cache.get(sheet_var.get(), [])
+                dedupe_lb.delete(0, "end")
+                for c in cols:
+                    dedupe_lb.insert("end", c)
+                cb_fcol["values"] = cols
+                if cols:
+                    filter_col_var.set(cols[0])
+
+            def _load(path: str) -> None:
+                hdr = hdr_var.get()
+
+                def _ok(info: Dict[str, List[str]]) -> None:
+                    s_cache.clear()
+                    s_cache.update(info)
+                    names = list(info.keys())
+                    cb_sheet["values"] = names
+                    if names:
+                        sheet_var.set(names[0])
+                    _upd_cols()
+                    out_dir_var.set(os.path.dirname(path) or os.getcwd())
+                    self.status_var.set(f"Memuat {len(names)} sheet dari {os.path.basename(path)}.")
+
+                self._run_light_bg(
+                    f"Memindai sheet {os.path.basename(path)}...",
+                    lambda: eng.inspect_file_sheets(path, has_header=hdr),
+                    on_success=_ok,
+                )
+
+            self._add_file_row(grid, "File Sumber", in_var, 0, on_pick=_load)
+            ttk.Label(grid, text="Sheet", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            cb_sheet = ttk.Combobox(grid, textvariable=sheet_var, state="readonly")
+            cb_sheet.grid(row=1, column=1, sticky="ew", pady=4)
+            cb_sheet.bind("<<ComboboxSelected>>", lambda _e: _upd_cols())
+            ttk.Checkbutton(grid, text="Ada Header", variable=hdr_var, command=lambda: in_var.get() and _load(in_var.get())).grid(row=1, column=2, sticky="w", padx=(8, 0))
+
+            # Bagian Deduplikasi
+            d_card = self._make_card(page, "2. Hapus Duplikat (Deduplicator)")
+            d_top = ttk.Frame(d_card, style="Card.TFrame")
+            d_top.pack(fill="x", pady=(0, 6))
+            ttk.Checkbutton(d_top, text="Aktifkan Hapus Duplikat", variable=dedupe_on_var).pack(side="left", padx=(0, 14))
+            ttk.Radiobutton(d_top, text="Simpan Baris Pertama (Keep First)", value="first", variable=keep_var).pack(side="left", padx=(0, 12))
+            ttk.Radiobutton(d_top, text="Simpan Baris Terakhir (Keep Last)", value="last", variable=keep_var).pack(side="left", padx=(0, 12))
+            ttk.Checkbutton(d_top, text="Ekspor Log Duplikat Dibuang (.XLSX)", variable=export_dupes_var).pack(side="left")
+
+            ttk.Label(d_card, text="Kolom Kunci Duplikat (kosongkan = cek seluruh kolom; pilih 1+ = cek kolom terpilih):", style="CardMuted.TLabel").pack(anchor="w", pady=(0, 2))
+            dedupe_lb = tk.Listbox(d_card, selectmode="multiple", height=4, bg=CARD_ALT, fg=TEXT, selectbackground="#194350", bd=0, highlightthickness=1, highlightbackground=BORDER, exportselection=False)
+            dedupe_lb.pack(fill="x")
+
+            # Bagian Filter Cepat
+            f_card = self._make_card(page, "3. Filter Baris Cepat (Opsional)")
+            fg = ttk.Frame(f_card, style="Card.TFrame")
+            fg.pack(fill="x")
+            fg.columnconfigure(3, weight=1)
+            ttk.Label(fg, text="Kolom", style="Card.TLabel").grid(row=0, column=0, sticky="w", padx=(0, 6), pady=4)
+            cb_fcol = ttk.Combobox(fg, textvariable=filter_col_var, state="readonly", width=22)
+            cb_fcol.grid(row=0, column=1, sticky="w", padx=(0, 8), pady=4)
+            ttk.Combobox(fg, textvariable=filter_op_var, values=list(eng.FILTER_OPERATORS.values()), state="readonly", width=28).grid(row=0, column=2, sticky="w", padx=(0, 8), pady=4)
+            ttk.Entry(fg, textvariable=filter_val_var).grid(row=0, column=3, sticky="ew", pady=4)
+            ttk.Checkbutton(f_card, text="Abaikan huruf besar/kecil (Case-Insensitive)", variable=ci_var).pack(anchor="w", pady=(4, 0))
+
+            # Output
+            out_card = self._make_card(page, "4. Output & Hasil Eksekusi")
+            og = ttk.Frame(out_card, style="Card.TFrame")
+            og.pack(fill="x")
+            og.columnconfigure(1, weight=1)
+            ttk.Label(og, text="Format Output", style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=4)
+            ttk.Combobox(og, textvariable=fmt_var, values=list(FORMAT_LABELS.values()), state="readonly").grid(row=0, column=1, sticky="ew", pady=4)
+            ttk.Label(og, text="Nama Output", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+            ttk.Entry(og, textvariable=out_name_var).grid(row=1, column=1, sticky="ew", pady=4)
+            self._add_file_row(og, "Folder Output", out_dir_var, 2, is_dir=True)
+
+            log_box = self._make_log_box(out_card, height=6)
+
+            def _resolve_op(label: str) -> str:
+                for k, v in eng.FILTER_OPERATORS.items():
+                    if label == v or label == k:
+                        return k
+                return "none"
+
+            def _run() -> None:
+                path = in_var.get().strip()
+                if not path:
+                    messagebox.showwarning("Input Kurang", "Pilih file sumber terlebih dahulu.")
+                    return
+                f_op = _resolve_op(filter_op_var.get())
+                if not dedupe_on_var.get() and f_op == "none":
+                    messagebox.showwarning("Tidak Ada Operasi", "Aktifkan Hapus Duplikat atau pilih operator Filter terlebih dahulu.")
+                    return
+                odir = out_dir_var.get().strip() or os.path.dirname(path)
+                self.last_output_dir = odir
+                dcols = [dedupe_lb.get(i) for i in dedupe_lb.curselection()]
+
+                def _done(r: Dict[str, Any]) -> None:
+                    self._log_to_text(
+                        log_box,
+                        f"[OK] Baris input       : {r['total_input']:,}\n"
+                        f"[OK] Tersaring filter  : {r['filtered_out']:,}\n"
+                        f"[OK] Duplikat dibuang  : {r['duplicates_removed']:,}\n"
+                        f"[OK] Baris bersih      : {r['total_output']:,}\n"
+                        f"[OK] Waktu proses      : {r['elapsed']:.2f} detik\n"
+                        + "\n".join(f"[OK] Output            : {p}" for p in r["output_files"]),
+                    )
+                    self.status_var.set(
+                        f"Selesai ({r['elapsed']:.2f} dtk): {r['total_output']:,} baris bersih, {r['duplicates_removed']:,} duplikat dibuang."
+                    )
+
+                self._run_bg(
+                    "Menjalankan deduplikasi & filter...",
+                    lambda cb, ev: eng.deduplicate_and_filter(
+                        path,
+                        sheet_var.get().strip() or None,
+                        odir,
+                        out_name_var.get().strip() or "hasil_bersih",
+                        fmt=self._parse_fmt(fmt_var.get()),
+                        has_header=hdr_var.get(),
+                        dedupe_enabled=dedupe_on_var.get(),
+                        dedupe_cols=dcols,
+                        keep_mode=keep_var.get(),
+                        export_removed_dupes=export_dupes_var.get(),
+                        filter_col=filter_col_var.get().strip() or None,
+                        filter_op=f_op,
+                        filter_val=filter_val_var.get().strip(),
+                        case_insensitive=ci_var.get(),
+                        cancel_event=ev,
+                        progress_cb=cb,
+                    ),
+                    on_success=_done,
+                )
+
+            ttk.Button(out_card, text="Jalankan Deduplikasi & Filter", style="Accent.TButton", command=_run).pack(anchor="e", pady=(10, 0))
             return page
 
     root = tk.Tk()
