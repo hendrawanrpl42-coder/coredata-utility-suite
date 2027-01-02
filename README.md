@@ -13,7 +13,7 @@
 
 **Gratis selamanya • Tanpa akun • Tanpa langganan • Tanpa batas baris • Data tetap 100% di komputer Anda**
 
-[Download EXE Terbaru](#download-2-pilihan-aplikasi) · [Kenapa Pakai Ini?](#kenapa-pakai-ini) · [Unggulan: Modul 3 Validator](#3-data-validator-unggulan--kasus-audit-data-lintas-sheet-tanpa-buka-excel) · [12 Modul & Kasus Nyata](#12-modul--contoh-kasus-nyata) · [Install Python](#instalasi-manual-python)
+[Download EXE Terbaru](#download-2-pilihan-aplikasi) · [Target Pengguna](#siapa-yang-cocok-memakai-ini-target-pengguna) · [Kelebihan GUI v2.5 Turbo](#kenapa-pakai-ini-kelebihan-utama) · [Cara Pakai GUI](#cara-pakai-versi-gui-4-langkah-mudah) · [12 Modul & Kasus Nyata](#12-modul--contoh-kasus-nyata) · [Install Python](#instalasi-manual-python)
 
 </div>
 
@@ -47,30 +47,85 @@ Tidak ada versi Pro, tidak ada masa *trial*, tidak ada *watermark*, dan tidak ad
 
 ---
 
-## Kenapa Pakai Ini?
+## Siapa yang Cocok Memakai Ini? (Target Pengguna)
 
-- **Olah file TANPA perlu membuka dokumennya** — cukup *drag-and-drop* file `.xlsx`, `.csv`, `.txt`, `.dat`, atau `.prn` ke terminal, lalu proses langsung berjalan di belakang layar.
-  - Tidak perlu menunggu Excel loading berlama-lama atau mengalami *Not Responding* saat file berukuran puluhan/ratusan MB.
-  - **Bebas drama auto-format Excel** — angka panjang seperti NIK/no. rekening (`0012345678`) tidak terpotong angka nol di depannya dan tidak berubah jadi `1.23E+15`, yang sering terjadi jika file CSV/TXT dibuka langsung di Excel.
-  - **File asli selalu aman** — hasil olahan otomatis disimpan ke file baru bertimestamp, tidak merusak dokumen sumber Anda.
-- **Kerja 10x lebih cepat** — pecah file 25.000+ baris, gabungkan puluhan laporan 1 folder, audit ribuan baris lintas sheet, atau cari 1 kode transaksi dalam hitungan detik.
-- **100% Offline & aman** — tidak ada upload ke internet atau cloud. Cocok buat data keuangan, penggajian, nasabah, dan dokumen internal.
-- **Serba bisa dalam 1 jendela** — 10 utilitas praktis (split, merge, audit validasi, convert, profiling, search, clean spasi, *fixed-width* `MID`/`CONCAT`, dan enkripsi AES).
-- **Presisi untuk data *legacy* & perbankan** — spasi awal pada log *fixed-width* tidak terpotong, plus validasi tanggal `ISO (YYYYMMDD)` dan `AS/400 Julian (CYYMMDD)`.
-- **Anti gagal simpan** — kalau file target kebetulan masih kebuka di Excel, program otomatis menunggu sampai 60 detik alih-alih langsung error.
-- **Ramah pemula** — tampilan bersih, berwarna, dilengkapi tabel, progress bar, dan tidak perlu menulis rumus Excel atau script sendiri.
+Aplikasi ini dibuat agar **siapa pun yang sering berkutat dengan file Excel, CSV, atau TXT besar** bisa bekerja jauh lebih cepat tanpa perlu jago coding atau rumus Excel rumit:
+
+| Target Pengguna | Masalah yang Sering Dialami | Modul Andalan |
+| :--- | :--- | :--- |
+| **Admin & Tim Operasional** | Gabung laporan banyak cabang, pecah file kebesaran agar lolos batas upload, hapus spasi nyempil & baris ganda. | Modul **1, 2, 7, 12** |
+| **Keuangan, Akuntansi & Perbankan** | Rekonsiliasi saldo bulan lalu vs bulan ini, olah log *fixed-width* legacy/AS400, jaga *leading zero* no. rekening (`0012345678`). | Modul **3, 8, 9, 11** |
+| **QA, Auditor & Data Analyst** | Validasi data lintas sheet sebelum masuk database (unik, NIK 16 digit, tanggal kabisat palsu, regex, IF-THEN, lookup master/Enum). | Modul **3, 5, 6, 11** |
+| **HR & Payroll** | Mengamankan file gaji/data karyawan dengan sandi kuat sebelum disimpan di flashdisk atau shared folder kantor. | Modul **10, 3, 12** |
+| **IT Support & Developer** | Konversi cepat antar format (`.xls`, `.xlsb`, `.ods`, `.xlsx`, `.csv`, `.txt`, `.json`) & cari 1 transaksi di file ratusan MB. | Modul **4, 6, 8, 9, 11** |
 
 ---
 
-## Tampilan Menu Utama
+## Kenapa Pakai Ini? (Kelebihan Utama)
 
-![Menu Utama Data Processing Workstation](docs/screenshots/00-menu-utama.svg)
+- **Jauh Lebih Cepat & Anti *Not Responding*:** Versi GUI v2.5 Turbo memakai **Rust Calamine Engine** + **XlsxWriter (`constant_memory=True`)** yang membaca & menulis Excel **10–40x lebih cepat**. Benchmark **50.000 baris `.xlsx`**: baca header **~354 ms**, validasi penuh + ekspor 2 file Excel selesai **~3,6 detik**.
+- **Semua Proses di *Background Thread*:** Jendela aplikasi tetap halus & bisa diklik bahkan saat mengolah file berat — lengkap dengan **progress bar**, **timer waktu proses**, dan tombol **Batal**.
+- **Olah File TANPA Membuka Excel:** Cukup pilih file `.xlsx`, `.xlsm`, `.xlsb`, `.xls` (Excel 97–2003), `.ods`, `.csv`, `.txt`, `.dat`, atau `.prn`. Tidak perlu menunggu Excel loading atau *freeze*.
+- **Bebas Drama Auto-Format Excel:** Angka panjang seperti NIK / No. Rekening (`0012345678`) tidak kehilangan angka nol di depan dan tidak berubah menjadi `1.23E+15`.
+- **100% Offline & Privasi Aman:** Tidak ada upload ke internet/cloud. Semua data keuangan, gaji, dan nasabah tetap 100% di komputer Anda.
+- **File Asli Selalu Aman:** Hasil olahan otomatis disimpan sebagai file baru bertimestamp — dokumen sumber tidak pernah tertimpa.
+- **12 Utilitas Lengkap dalam 1 Jendela:** Mulai dari pecah, gabung, audit validasi 8 mesin, konversi (termasuk JSON), profiling, pencarian, pembersih spasi, *fixed-width* (`MID`/`CONCAT`), enkripsi AES, **bandingkan 2 file (Diff)**, hingga **hapus duplikat & filter cepat**.
+- **Template Bisa Disimpan & Dibagikan:** Aturan validasi Modul 3 bisa disimpan ke file `.json` (sekali atur, tinggal klik **Muat** besoknya), dan aturan *fixed-width* tersimpan rapi di `config_master.xlsx`.
+- **Anti Gagal Simpan:** Jika file target kebetulan masih terbuka di Excel, aplikasi otomatis menunggu sampai 60 detik alih-alih langsung error.
+
+### Perbandingan Singkat: Excel Manual vs Data Workstation GUI v2.5 Turbo
+| Pekerjaan | Excel Manual | Data Workstation GUI v2.5 Turbo |
+| :--- | :--- | :--- |
+| Buka file 50.000–200.000 baris | Sering lambat / *Not Responding* | **Hitungan milidetik – detik** (tanpa buka file) |
+| Audit 8 aturan lintas sheet | Puluhan rumus `COUNTIF`, `VLOOKUP`, `IF`, `LEN` | **Klik-klik di Modul 3**, simpan template `.json` |
+| Angka nol di depan (`0012345678`) | Sering terpotong jadi `12345678` | **Utuh 100%** (auto-safe text writer) |
+| Bandingkan 2 file (Diff) | Rumus `VLOOKUP` berlapis & rawan salah | **Modul 11**: otomatis pisah *Changed / Added / Removed* |
+| Format `.xls`, `.xlsb`, `.ods` | Perlu konversi manual satu per satu | **Didukung langsung** oleh Rust Calamine |
+
+---
+
+## Tampilan Aplikasi (GUI Desktop v2.5 Turbo)
+
+![Dashboard GUI Data Processing Workstation v2.5 Turbo](docs/screenshots/gui-00-dashboard.svg)
+
+---
+
+## Cara Pakai Versi GUI (4 Langkah Mudah)
+
+Tidak perlu instal Python atau mengetik perintah apa pun — cukup gunakan **`DataWorkstationGUI.exe`**:
+
+1. **Download & Jalankan**
+   - Unduh [**`DataWorkstationGUI.exe`**](https://github.com/hendrawanrpl42-coder/coredata-utility-suite/releases/latest/download/DataWorkstationGUI.exe), lalu klik dua kali.
+   - Jika muncul peringatan *"Windows protected your PC"*, klik **More info → Run anyway**.
+2. **Pilih Modul di Sidebar Kiri**
+   - Klik salah satu dari **12 modul** di sisi kiri (atau kartu cepat di halaman **Dashboard**).
+   - Pastikan indikator di kiri bawah menampilkan `calamine (Rust): OK`, `xlsxwriter: OK`, dan `cryptography: OK`.
+3. **Pilih File & Atur Opsi**
+   - Klik tombol **Pilih...** untuk memilih file `.xlsx`, `.xls`, `.xlsb`, `.ods`, `.csv`, atau `.txt`.
+   - Aplikasi memindai daftar sheet & kolom secara otomatis di latar belakang (**tanpa hang**).
+   - Centang **Ada Header** jika baris pertama berisi nama kolom.
+4. **Klik Jalankan & Buka Hasilnya**
+   - Pantau proses lewat **progress bar** dan **timer** di bagian bawah layar (tersedia tombol **Batal** kapan saja).
+   - Setelah selesai, klik **Buka Folder Output** di pojok kanan bawah untuk langsung mengambil file hasilnya.
+
+> **Tips Hemat Waktu:**
+> - Di **Modul 3 (Data Validator)**, setelah selesai menyusun aturan validasi, klik **Simpan** di bagian *Template Konfigurasi Validasi*. Besok saat menerima file baru dengan format sama, cukup pilih file → klik **Muat** → **Jalankan Audit Validasi**!
+> - Di **Modul 8 & 9 (Fixed-Width)**, template panjang karakter kolom tersimpan di `config_master.xlsx` dan bisa diedit langsung lewat tombol **Kelola Template** di dalam GUI.
+
+<details>
+<summary><b>Lihat tampilan Versi CLI Stabil (DataWorkstation.exe)</b></summary>
+
+![Menu Utama CLI Data Processing Workstation](docs/screenshots/00-menu-utama.svg)
+
+</details>
 
 ---
 
 ## 12 Modul & Contoh Kasus Nyata
 
-Semua tampilan di bawah ini adalah hasil jalan asli dari **Data Processing Workstation (v2.5 Turbo)**.
+Semua tampilan & panduan di bawah ini berlaku untuk **Data Processing Workstation (v2.5 Turbo)**.
+
+> **Catatan Screenshot:** Modul 3, 11, dan 12 menampilkan tampilan **GUI Desktop v2.5 Turbo**, sedangkan modul lainnya juga menyertakan referensi hasil kerja asli **CLI Stabil**.
 
 ### 1. File Splitter — *Kasus: file export transaksi terlalu besar*
 > **Skenario:** Anda punya `data_transaksi_besar.csv` berisi **25.000 baris** yang bikin Excel lambat atau ditolak sistem upload (batas maks. 5.000 baris/file).
@@ -114,9 +169,23 @@ Modul 3 adalah **fitur paling kuat** di workstation ini — menggantikan puluhan
 | **5** | **Date (`ISO` & `AS/400 Julian`)** | Validasi **tanggal kalender asli** untuk `YYYYMMDD` dan `CYYMMDD` (`0`=19xx, `1`=20xx). Tanggal mustahil seperti `20260229` langsung tertangkap. |
 | **6** | **Regex Pattern (Preset + Custom)** | 5 preset siap pakai (**Email**, **No. Telepon 10–14 digit**, **Alphanumeric Kapital**, **Huruf a-z / A-Z / campuran**, **Nama/Spasi**) plus **Custom Regex** dengan pengecekan sintaks otomatis. |
 | **7** | **Aturan Bersyarat (`IF-THEN`)** | Cek logika bisnis antar kolom — contoh: *"JIKA `STATUS = OPEN`, MAKA `NOMINAL` harus angka"*, atau *"JIKA `KODE_CABANG` terisi, MAKA `NO_REF` wajib terisi"*, atau *"harus sama dengan nilai tertentu"*. |
-| **8** | **Enum / LOV (Single & Multi-Kolom)** | Pengganti `VLOOKUP` otomatis! Cocokkan 1 kolom (`KODE_TX` harus `CR`/`DR`) **atau kombinasi beberapa kolom** terhadap daftar ketik manual maupun langsung mengambil referensi dari file Excel/CSV/TXT eksternal. |
+| **8** | **Enum / LOV (Single & Multi-Kolom)** | Pengganti `VLOOKUP` otomatis! Cocokkan 1 kolom (`KODE_TX` harus `CR`/`DR`) **atau kombinasi beberapa kolom** (walau nama kolom target & file referensi berbeda!) terhadap daftar manual maupun file Excel/CSV/TXT eksternal. Mendukung opsi **Case-Insensitive (`[CI]`)** & loading *async* anti-lag. |
 
-![Modul 3 Data Validator](docs/screenshots/mod-03-validator.svg)
+> **Cara Pakai di GUI (Modul 3):**
+> 1. Pilih **File Sumber** & **Sheet Aktif** (header dipindai otomatis di *background*).
+> 2. Tambah aturan lewat 5 tab: *Unique/Wajib/Angka*, *Panjang & Tanggal*, *Regex Pattern*, *IF-THEN*, dan **Enum / LOV**.
+> 3. Untuk **Enum / LOV dari File Referensi**, pilih pasangan **Kolom Target** (kiri) dan **Kolom Referensi** (kanan) dengan urutan yang sama — centang **Abaikan huruf besar/kecil** bila perlu.
+> 4. Klik **Simpan** template `.json` agar tidak perlu mengatur ulang besok, lalu klik **Jalankan Audit Validasi**.
+> 5. Cek ringkasan atau cari cepat baris bermasalah di kotak **Filter cepat error** pada tab *Tabel Baris Error*.
+
+![Modul 3 Data Validator GUI — Tab Enum / LOV](docs/screenshots/gui-03-validator-enum.svg)
+
+<details>
+<summary><b>Lihat tampilan Modul 3 versi CLI Stabil</b></summary>
+
+![Modul 3 Data Validator CLI](docs/screenshots/mod-03-validator.svg)
+
+</details>
 
 ---
 
@@ -190,16 +259,28 @@ Modul 3 adalah **fitur paling kuat** di workstation ini — menggantikan puluhan
 ---
 
 ### 11. Data Comparator / Diff *(BARU di v2.5 Turbo)* — *Kasus: bandingkan laporan bulan lalu vs bulan ini*
-> **Skenario:** Ada dua versi file transaksi atau master data (`lama.xlsx` vs `baru.xlsx`) berisi puluhan ribu baris, dan Anda perlu tahu persis baris mana yang **ditambahkan**, **dihapus**, atau **berubah nilainya** (kolom per kolom).
+> **Skenario:** Ada dua versi file transaksi atau master data (`laporan_saldo_nov_2026.xlsx` vs `laporan_saldo_des_2026.xlsx`) berisi puluhan ribu baris, dan Anda perlu tahu persis baris mana yang **ditambahkan**, **dihapus**, atau **berubah nilainya** (kolom per kolom).
 >
-> **Hasil:** Pilih 1+ **Kolom Kunci** (*Key-Based Diff*) atau kosongkan untuk *Positional Diff*, lalu ekspor otomatis ke laporan Excel multi-sheet (`Ringkasan_Diff`, `Berubah_Changed`, `Ditambahkan_Added`, `Dihapus_Removed`).
+> **Cara Pakai di GUI:**
+> 1. Pilih **File A (Lama / Baseline)** dan **File B (Baru / Pembanding)** beserta sheet masing-masing.
+> 2. Pilih 1 atau lebih **Kolom Kunci** (misal `NO_REK`) untuk *Key-Based Diff*, atau kosongkan untuk membandingkan baris per baris (*Positional Diff*).
+> 3. Centang opsi **Abaikan Spasi**, **Abaikan Huruf Besar/Kecil**, dan **Ekspor Laporan Multi-Sheet .XLSX**.
+> 4. Klik **Bandingkan Sekarang** — hasil ringkasan & detail perubahan (`lama -> baru`) langsung tampil dan tersimpan ke 4 sheet Excel (`Ringkasan_Diff`, `Berubah_Changed`, `Ditambahkan_Added`, `Dihapus_Removed`).
+
+![Modul 11 Data Comparator Diff GUI](docs/screenshots/gui-11-comparator.svg)
 
 ---
 
 ### 12. Quick Deduplicator & Filter *(BARU di v2.5 Turbo)* — *Kasus: hapus duplikat & saring baris tanpa buka Excel*
-> **Skenario:** File export berisi ratusan ribu baris dengan data ganda dan status campuran (`OPEN`/`CLOSED`), sementara Anda hanya butuh baris `OPEN` yang unik (*Keep First* atau *Keep Last*).
+> **Skenario:** File export berisi 100.000+ baris dengan data ganda dan status campuran (`OPEN`/`CLOSED`), sementara Anda hanya butuh baris `STATUS = OPEN` yang unik (*Keep First* atau *Keep Last*).
 >
-> **Hasil:** Filter super cepat (11 operator termasuk `equals`, `contains`, `>`, `<`, `regex`) + hapus duplikat 1/multi-kolom sekaligus, lengkap dengan opsi ekspor log `_duplikat_dibuang.xlsx` serta output `XLSX`, `CSV`, `TXT`, atau `JSON`.
+> **Cara Pakai di GUI:**
+> 1. Pilih **File Sumber** & **Sheet**, lalu aktifkan **Hapus Duplikat** (*Keep First* atau *Keep Last*).
+> 2. Pilih kolom kunci duplikat (atau kosongkan untuk mengecek seluruh kolom). Centang **Ekspor Log Duplikat Dibuang (.XLSX)** bila ingin mengaudit baris yang dihapus.
+> 3. *(Opsional)* Atur **Filter Baris Cepat** (11 operator: `=`, `!=`, `contains`, `not_contains`, `starts_with`, `ends_with`, `empty`, `not_empty`, `>`, `<`, `regex`).
+> 4. Pilih format output (`XLSX`, `CSV`, `TXT`, atau `JSON`) lalu klik **Jalankan Deduplikasi & Filter**.
+
+![Modul 12 Quick Deduplicator & Filter GUI](docs/screenshots/gui-12-dedupe-filter.svg)
 
 ---
 

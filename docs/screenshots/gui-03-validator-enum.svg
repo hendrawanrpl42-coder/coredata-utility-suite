@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600" viewBox="0 0 960 600" role="img" aria-label="Modul 3 Data Validator GUI — Tab Enum / LOV">
+  <defs>
+    <style>
+      .ui { font-family: "Segoe UI", "DejaVu Sans", Arial, sans-serif; }
+      .mono { font-family: "Consolas", "DejaVu Sans Mono", monospace; }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="960" height="600" rx="10" fill="#0d1117" stroke="#2c374b" stroke-width="1.5"/>
+  <path d="M 0 10 Q 0 0 10 0 L 950 0 Q 960 0 960 10 L 960 34 L 0 34 Z" fill="#1b2230"/>
+  <line x1="0" y1="34" x2="960" y2="34" stroke="#2c374b"/>
+  <circle cx="18" cy="17" r="5" fill="#ff5f56"/>
+  <circle cx="34" cy="17" r="5" fill="#ffbd2e"/>
+  <circle cx="50" cy="17" r="5" fill="#27c93f"/>
+  <text x="480" y="21" text-anchor="middle" class="ui" font-size="12" font-weight="600" fill="#93a0b5">Modul 3 — Data Validator (Tab Enum / LOV Baru • Anti-Lag Async)</text>
+
+  <!-- Header -->
+  <rect x="1" y="35" width="958" height="52" fill="#141923"/>
+  <line x1="1" y1="87" x2="959" y2="87" stroke="#2c374b"/>
+  <text x="22" y="59" class="ui" font-size="16" font-weight="700" fill="#f1f3f5">[3] Data Validator (Unggulan)</text>
+  <text x="22" y="76" class="ui" font-size="10.5" fill="#93a0b5">Audit lintas sheet dengan 8 mesin aturan otomatis + pemetaan Enum / LOV multi-kolom presisi</text>
+
+  <!-- Card 1: Source -->
+  <rect x="20" y="100" width="920" height="66" rx="6" fill="#1b2230" stroke="#2c374b"/>
+  <text x="36" y="120" class="ui" font-size="11.5" font-weight="700" fill="#22b8cf">1. File Sumber &amp; Sheet Aktif</text>
+  <text x="36" y="146" class="ui" font-size="10.5" fill="#f1f3f5">File Sumber:</text>
+  <rect x="115" y="131" width="520" height="23" rx="3" fill="#212a3b" stroke="#2c374b"/>
+  <text x="124" y="146" class="mono" font-size="10" fill="#f1f3f5">D:\DataOperasional\transaksi_50rb_baris.xlsx</text>
+  <rect x="642" y="131" width="60" height="23" rx="3" fill="#212a3b" stroke="#2c374b"/>
+  <text x="672" y="146" text-anchor="middle" class="ui" font-size="10" fill="#f1f3f5">Pilih...</text>
+  <text x="720" y="146" class="ui" font-size="10.5" fill="#f1f3f5">Sheet:</text>
+  <rect x="758" y="131" width="110" height="23" rx="3" fill="#212a3b" stroke="#2c374b"/>
+  <text x="766" y="146" class="ui" font-size="10" fill="#f1f3f5">Transaksi</text>
+  <text x="880" y="146" class="ui" font-size="10" fill="#51cf66">☑ Header</text>
+
+  <!-- Card 2: Rule Builder -->
+  <rect x="20" y="176" width="920" height="232" rx="6" fill="#1b2230" stroke="#2c374b"/>
+  <text x="36" y="196" class="ui" font-size="11.5" font-weight="700" fill="#22b8cf">2. Tambah Aturan Validasi (Pilih Tab)</text>
+  <!-- Tabs -->
+  <rect x="36" y="206" width="136" height="24" rx="3" fill="#212a3b"/>
+  <text x="104" y="222" text-anchor="middle" class="ui" font-size="10" fill="#93a0b5">Unique / Wajib / Angka</text>
+  <rect x="176" y="206" width="114" height="24" rx="3" fill="#212a3b"/>
+  <text x="233" y="222" text-anchor="middle" class="ui" font-size="10" fill="#93a0b5">Panjang &amp; Tanggal</text>
+  <rect x="294" y="206" width="98" height="24" rx="3" fill="#212a3b"/>
+  <text x="343" y="222" text-anchor="middle" class="ui" font-size="10" fill="#93a0b5">Regex Pattern</text>
+  <rect x="396" y="206" width="76" height="24" rx="3" fill="#212a3b"/>
+  <text x="434" y="222" text-anchor="middle" class="ui" font-size="10" fill="#93a0b5">IF-THEN</text>
+  <rect x="476" y="206" width="96" height="24" rx="3" fill="#22b8cf"/>
+  <text x="524" y="222" text-anchor="middle" class="ui" font-size="10" font-weight="700" fill="#071014">Enum / LOV</text>
+
+  <!-- Enum Tab Body -->
+  <rect x="36" y="230" width="888" height="168" rx="4" fill="#141923" stroke="#2c374b"/>
+  <text x="52" y="251" class="ui" font-size="10.5" fill="#93a0b5">◯ Input Manual (pisahkan koma)</text>
+  <text x="250" y="251" class="ui" font-size="10.5" font-weight="700" fill="#22b8cf">◉ Dari File Referensi (Excel/CSV/TXT)</text>
+  <text x="500" y="251" class="ui" font-size="10.5" fill="#51cf66">☑ Abaikan huruf besar/kecil (Case-Insensitive)</text>
+
+  <text x="52" y="276" class="ui" font-size="10" fill="#f1f3f5">File Referensi:</text>
+  <rect x="148" y="262" width="460" height="22" rx="3" fill="#212a3b" stroke="#2c374b"/>
+  <text x="156" y="277" class="mono" font-size="9.5" fill="#f1f3f5">D:\Master\master_cabang_kode_tx.xlsx</text>
+  <rect x="615" y="262" width="56" height="22" rx="3" fill="#212a3b" stroke="#2c374b"/>
+  <text x="643" y="277" text-anchor="middle" class="ui" font-size="10" fill="#f1f3f5">Pilih...</text>
+  <text x="686" y="276" class="ui" font-size="10" fill="#f1f3f5">Sheet:</text>
+  <rect x="724" y="262" width="110" height="22" rx="3" fill="#212a3b" stroke="#2c374b"/>
+  <text x="732" y="277" class="ui" font-size="10" fill="#f1f3f5">MasterLOV</text>
+  <text x="844" y="276" class="ui" font-size="10" fill="#51cf66">☑ Header</text>
+
+  <!-- Dual Listboxes -->
+  <text x="52" y="302" class="ui" font-size="9.5" fill="#93a0b5">Kolom Target (Sheet Aktif — 1 atau multi):</text>
+  <rect x="52" y="308" width="415" height="58" rx="3" fill="#212a3b" stroke="#2c374b"/>
+  <text x="62" y="324" class="mono" font-size="9.5" fill="#93a0b5">ID_TX</text>
+  <rect x="54" y="328" width="411" height="17" fill="#194350"/>
+  <text x="62" y="340" class="mono" font-size="9.5" fill="#f1f3f5">KODE_CAB  (dipilih #1)</text>
+  <rect x="54" y="346" width="411" height="17" fill="#194350"/>
+  <text x="62" y="358" class="mono" font-size="9.5" fill="#f1f3f5">TIPE_TX   (dipilih #2)</text>
+
+  <text x="488" y="302" class="ui" font-size="9.5" fill="#93a0b5">Kolom Referensi (File Master — urutan sama):</text>
+  <rect x="488" y="308" width="415" height="58" rx="3" fill="#212a3b" stroke="#2c374b"/>
+  <rect x="490" y="311" width="411" height="17" fill="#194350"/>
+  <text x="498" y="323" class="mono" font-size="9.5" fill="#f1f3f5">MASTER_CAB   (pasangan #1)</text>
+  <rect x="490" y="329" width="411" height="17" fill="#194350"/>
+  <text x="498" y="341" class="mono" font-size="9.5" fill="#f1f3f5">MASTER_KODE  (pasangan #2)</text>
+  <text x="498" y="358" class="mono" font-size="9.5" fill="#93a0b5">KETERANGAN</text>
+
+  <text x="52" y="385" class="ui" font-size="9.5" fill="#51cf66">✓ Berhasil memuat 1.240 kombinasi referensi untuk [KODE_CAB, TIPE_TX] (contoh: 01 + cr, 02 + dr...)</text>
+  <rect x="752" y="369" width="150" height="23" rx="4" fill="#22b8cf"/>
+  <text x="827" y="384" text-anchor="middle" class="ui" font-size="10" font-weight="700" fill="#071014">+ Aturan Enum / LOV</text>
+
+  <!-- Card 3: Active rules + Filter Error -->
+  <rect x="20" y="418" width="920" height="132" rx="6" fill="#1b2230" stroke="#2c374b"/>
+  <text x="36" y="438" class="ui" font-size="11.5" font-weight="700" fill="#22b8cf">3. Daftar Aturan Aktif &amp; Filter Cepat Hasil Error</text>
+  <!-- Table header -->
+  <rect x="36" y="446" width="888" height="22" fill="#212a3b"/>
+  <text x="46" y="461" class="ui" font-size="10" font-weight="700" fill="#22b8cf">Sheet</text>
+  <text x="170" y="461" class="ui" font-size="10" font-weight="700" fill="#22b8cf">Jenis Aturan</text>
+  <text x="315" y="461" class="ui" font-size="10" font-weight="700" fill="#22b8cf">Kolom Target</text>
+  <text x="520" y="461" class="ui" font-size="10" font-weight="700" fill="#22b8cf">Detail</text>
+  <!-- Rows -->
+  <text x="46" y="484" class="mono" font-size="9.5" fill="#f1f3f5">Transaksi</text>
+  <text x="170" y="484" class="ui" font-size="9.5" fill="#f1f3f5">Unique (Single)</text>
+  <text x="315" y="484" class="mono" font-size="9.5" fill="#f1f3f5">ID_TX</text>
+  <text x="520" y="484" class="ui" font-size="9.5" fill="#93a0b5">Tidak boleh duplikat</text>
+  <line x1="36" y1="491" x2="924" y2="491" stroke="#2c374b"/>
+  <text x="46" y="508" class="mono" font-size="9.5" fill="#f1f3f5">Transaksi</text>
+  <text x="170" y="508" class="ui" font-size="9.5" fill="#f1f3f5">Date (ISO)</text>
+  <text x="315" y="508" class="mono" font-size="9.5" fill="#f1f3f5">TGL_TX</text>
+  <text x="520" y="508" class="ui" font-size="9.5" fill="#93a0b5">Format YYYYMMDD (deteksi kabisat palsu)</text>
+  <line x1="36" y1="515" x2="924" y2="515" stroke="#2c374b"/>
+  <text x="46" y="532" class="mono" font-size="9.5" fill="#f1f3f5">Transaksi</text>
+  <text x="170" y="532" class="ui" font-size="9.5" font-weight="700" fill="#51cf66">Enum / LOV</text>
+  <text x="315" y="532" class="mono" font-size="9.5" fill="#f1f3f5">Kombinasi [KODE_CAB, TIPE_TX]</text>
+  <text x="520" y="532" class="ui" font-size="9.5" fill="#93a0b5">1,240 nilai referensi [CI] | Ref: MASTER_CAB, MASTER_KODE</text>
+
+  <!-- Status bar -->
+  <rect x="1" y="562" width="958" height="37" fill="#141923"/>
+  <line x1="1" y1="562" x2="959" y2="562" stroke="#2c374b"/>
+  <text x="20" y="584" class="ui" font-size="10.5" fill="#51cf66">Audit selesai (3.59 dtk): 50,000 baris dipindai, 14 error | Output: hasil_validasi_lolos.xlsx &amp; _error_log.xlsx</text>
+  <rect x="760" y="570" width="180" height="22" rx="4" fill="#22b8cf"/>
+  <text x="850" y="585" text-anchor="middle" class="ui" font-size="10" font-weight="700" fill="#071014">Jalankan Audit Validasi</text>
+</svg>

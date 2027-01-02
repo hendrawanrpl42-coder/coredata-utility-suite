@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" role="img" aria-label="Modul 11 Data Comparator Diff GUI">
+  <defs>
+    <style>
+      .ui { font-family: "Segoe UI", "DejaVu Sans", Arial, sans-serif; }
+      .mono { font-family: "Consolas", "DejaVu Sans Mono", monospace; }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="960" height="540" rx="10" fill="#0d1117" stroke="#2c374b" stroke-width="1.5"/>
+  <path d="M 0 10 Q 0 0 10 0 L 950 0 Q 960 0 960 10 L 960 34 L 0 34 Z" fill="#1b2230"/>
+  <line x1="0" y1="34" x2="960" y2="34" stroke="#2c374b"/>
+  <circle cx="18" cy="17" r="5" fill="#ff5f56"/>
+  <circle cx="34" cy="17" r="5" fill="#ffbd2e"/>
+  <circle cx="50" cy="17" r="5" fill="#27c93f"/>
+  <text x="480" y="21" text-anchor="middle" class="ui" font-size="12" font-weight="600" fill="#93a0b5">Modul 11 — Data Comparator / Diff (BARU di v2.5 Turbo)</text>
+
+  <rect x="1" y="35" width="958" height="52" fill="#141923"/>
+  <line x1="1" y1="87" x2="959" y2="87" stroke="#2c374b"/>
+  <text x="22" y="59" class="ui" font-size="16" font-weight="700" fill="#51cf66">[11] Data Comparator (Diff)</text>
+  <text x="22" y="76" class="ui" font-size="10.5" fill="#93a0b5">Bandingkan 2 file (Excel/CSV/TXT/XLS/ODS) secara instan — deteksi Added, Removed &amp; Changed per kolom</text>
+
+  <!-- Card 1 -->
+  <rect x="20" y="102" width="920" height="145" rx="6" fill="#1b2230" stroke="#2c374b"/>
+  <text x="36" y="124" class="ui" font-size="11.5" font-weight="700" fill="#22b8cf">1. Pilih 2 File yang Akan Dibandingkan</text>
+  <text x="36" y="149" class="ui" font-size="10.5" fill="#f1f3f5">File A (Lama):</text>
+  <rect x="148" y="135" width="600" height="22" rx="3" fill="#212a3b" stroke="#2c374b"/>
+  <text x="156" y="150" class="mono" font-size="9.5" fill="#f1f3f5">D:\Rekon\laporan_saldo_nov_2026.xlsx</text>
+  <text x="766" y="150" class="ui" font-size="10" fill="#93a0b5">Sheet: Saldo</text>
+
+  <text x="36" y="177" class="ui" font-size="10.5" fill="#f1f3f5">File B (Baru):</text>
+  <rect x="148" y="163" width="600" height="22" rx="3" fill="#212a3b" stroke="#2c374b"/>
+  <text x="156" y="178" class="mono" font-size="9.5" fill="#f1f3f5">D:\Rekon\laporan_saldo_des_2026.xlsx</text>
+  <text x="766" y="178" class="ui" font-size="10" fill="#93a0b5">Sheet: Saldo</text>
+
+  <text x="36" y="206" class="ui" font-size="10" fill="#93a0b5">Kolom Kunci: [ NO_REK ]</text>
+  <text x="230" y="206" class="ui" font-size="10" fill="#51cf66">☑ Abaikan Spasi</text>
+  <text x="360" y="206" class="ui" font-size="10" fill="#51cf66">☑ Ekspor Laporan Multi-Sheet .XLSX</text>
+  <rect x="752" y="208" width="166" height="26" rx="4" fill="#22b8cf"/>
+  <text x="835" y="225" text-anchor="middle" class="ui" font-size="10.5" font-weight="700" fill="#071014">Bandingkan Sekarang</text>
+
+  <!-- Summary cards -->
+  <rect x="20" y="260" width="218" height="62" rx="6" fill="#1b2230" stroke="#2c374b"/>
+  <text x="36" y="281" class="ui" font-size="10" fill="#93a0b5">Sama (Unchanged)</text>
+  <text x="36" y="309" class="mono" font-size="22" font-weight="700" fill="#51cf66">48,120</text>
+
+  <rect x="254" y="260" width="218" height="62" rx="6" fill="#1b2230" stroke="#fcc419"/>
+  <text x="270" y="281" class="ui" font-size="10" fill="#93a0b5">Berubah (Changed)</text>
+  <text x="270" y="309" class="mono" font-size="22" font-weight="700" fill="#fcc419">312</text>
+
+  <rect x="488" y="260" width="218" height="62" rx="6" fill="#1b2230" stroke="#22b8cf"/>
+  <text x="504" y="281" class="ui" font-size="10" fill="#93a0b5">Ditambahkan (Added)</text>
+  <text x="504" y="309" class="mono" font-size="22" font-weight="700" fill="#22b8cf">84</text>
+
+  <rect x="722" y="260" width="218" height="62" rx="6" fill="#1b2230" stroke="#ff6b6b"/>
+  <text x="738" y="281" class="ui" font-size="10" fill="#93a0b5">Dihapus (Removed)</text>
+  <text x="738" y="309" class="mono" font-size="22" font-weight="700" fill="#ff6b6b">19</text>
+
+  <!-- Diff Table -->
+  <rect x="20" y="336" width="920" height="156" rx="6" fill="#1b2230" stroke="#2c374b"/>
+  <text x="36" y="357" class="ui" font-size="11.5" font-weight="700" fill="#22b8cf">2. Preview Detail Perubahan (Lama → Baru)</text>
+  <rect x="36" y="366" width="888" height="22" fill="#212a3b"/>
+  <text x="46" y="381" class="ui" font-size="10" font-weight="700" fill="#22b8cf">Kunci / Baris</text>
+  <text x="235" y="381" class="ui" font-size="10" font-weight="700" fill="#22b8cf">Baris A</text>
+  <text x="305" y="381" class="ui" font-size="10" font-weight="700" fill="#22b8cf">Baris B</text>
+  <text x="380" y="381" class="ui" font-size="10" font-weight="700" fill="#22b8cf">Detail Perubahan</text>
+
+  <text x="46" y="405" class="mono" font-size="9.5" fill="#f1f3f5">NO_REK=0012345678</text>
+  <text x="245" y="405" class="mono" font-size="9.5" fill="#93a0b5">142</text>
+  <text x="315" y="405" class="mono" font-size="9.5" fill="#93a0b5">145</text>
+  <text x="380" y="405" class="mono" font-size="9.5" fill="#fcc419">SALDO: '1500000' -> '1750000'</text>
+  <line x1="36" y1="414" x2="924" y2="414" stroke="#2c374b"/>
+
+  <text x="46" y="432" class="mono" font-size="9.5" fill="#f1f3f5">NO_REK=0012345699</text>
+  <text x="245" y="432" class="mono" font-size="9.5" fill="#93a0b5">810</text>
+  <text x="315" y="432" class="mono" font-size="9.5" fill="#93a0b5">814</text>
+  <text x="380" y="432" class="mono" font-size="9.5" fill="#fcc419">STATUS: 'AKTIF' -> 'TUTUP' ; SALDO: '25000' -> '0'</text>
+  <line x1="36" y1="441" x2="924" y2="441" stroke="#2c374b"/>
+
+  <text x="46" y="459" class="mono" font-size="9.5" fill="#f1f3f5">NO_REK=0098765432</text>
+  <text x="245" y="459" class="mono" font-size="9.5" fill="#93a0b5">1204</text>
+  <text x="315" y="459" class="mono" font-size="9.5" fill="#93a0b5">1209</text>
+  <text x="380" y="459" class="mono" font-size="9.5" fill="#fcc419">CABANG: '01' -> '03'</text>
+
+  <!-- Status bar -->
+  <rect x="1" y="502" width="958" height="37" fill="#141923"/>
+  <line x1="1" y1="502" x2="959" y2="502" stroke="#2c374b"/>
+  <text x="20" y="524" class="ui" font-size="10.5" fill="#51cf66">Diff selesai (1.84 dtk): Output disimpan ke hasil_diff_20270102.xlsx (4 sheet: Ringkasan, Berubah, Ditambahkan, Dihapus)</text>
+</svg>
