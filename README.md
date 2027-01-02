@@ -266,7 +266,7 @@ Modul 3 adalah **fitur paling kuat** di workstation ini — menggantikan puluhan
 
 ---
 
-### 11. Data Comparator / Diff *(BARU di v2.5 Turbo)* — *Kasus: bandingkan laporan bulan lalu vs bulan ini*
+### 11. Data Comparator / Diff *(Khusus GUI v2.5 Turbo)* — *Kasus: bandingkan laporan bulan lalu vs bulan ini*
 > **Skenario:** Ada dua versi file transaksi atau master data (`laporan_saldo_nov_2026.xlsx` vs `laporan_saldo_des_2026.xlsx`) berisi puluhan ribu baris, dan Anda perlu tahu persis baris mana yang **ditambahkan**, **dihapus**, atau **berubah nilainya** (kolom per kolom).
 >
 > **Cara Pakai di GUI:**
@@ -275,13 +275,11 @@ Modul 3 adalah **fitur paling kuat** di workstation ini — menggantikan puluhan
 > 3. Centang opsi **Abaikan Spasi**, **Abaikan Huruf Besar/Kecil**, dan **Ekspor Laporan Multi-Sheet .XLSX**.
 > 4. Klik **Bandingkan Sekarang** — hasil ringkasan & detail perubahan (`lama -> baru`) langsung tampil dan tersimpan ke 4 sheet Excel (`Ringkasan_Diff`, `Berubah_Changed`, `Ditambahkan_Added`, `Dihapus_Removed`).
 
-| Tampilan GUI (`DataWorkstationGUI.exe`) | Preview Output CLI Engine (`workstation_engine.py`) |
-| :---: | :---: |
-| ![Modul 11 Data Comparator Diff GUI](docs/screenshots/gui-11-comparator.svg) | ![Modul 11 Data Comparator CLI Preview](docs/screenshots/mod-11-comparator.svg) |
+![Modul 11 Data Comparator Diff GUI](docs/screenshots/gui-11-comparator.svg)
 
 ---
 
-### 12. Quick Deduplicator & Filter *(BARU di v2.5 Turbo)* — *Kasus: hapus duplikat & saring baris tanpa buka Excel*
+### 12. Quick Deduplicator & Filter *(Khusus GUI v2.5 Turbo)* — *Kasus: hapus duplikat & saring baris tanpa buka Excel*
 > **Skenario:** File export berisi 100.000+ baris dengan data ganda dan status campuran (`OPEN`/`CLOSED`), sementara Anda hanya butuh baris `STATUS = OPEN` yang unik (*Keep First* atau *Keep Last*).
 >
 > **Cara Pakai di GUI:**
@@ -290,9 +288,7 @@ Modul 3 adalah **fitur paling kuat** di workstation ini — menggantikan puluhan
 > 3. *(Opsional)* Atur **Filter Baris Cepat** (11 operator: `=`, `!=`, `contains`, `not_contains`, `starts_with`, `ends_with`, `empty`, `not_empty`, `>`, `<`, `regex`).
 > 4. Pilih format output (`XLSX`, `CSV`, `TXT`, atau `JSON`) lalu klik **Jalankan Deduplikasi & Filter**.
 
-| Tampilan GUI (`DataWorkstationGUI.exe`) | Preview Output CLI Engine (`workstation_engine.py`) |
-| :---: | :---: |
-| ![Modul 12 Quick Deduplicator & Filter GUI](docs/screenshots/gui-12-dedupe-filter.svg) | ![Modul 12 Quick Deduplicator & Filter CLI Preview](docs/screenshots/mod-12-dedupe-filter.svg) |
+![Modul 12 Quick Deduplicator & Filter GUI](docs/screenshots/gui-12-dedupe-filter.svg)
 
 ---
 
