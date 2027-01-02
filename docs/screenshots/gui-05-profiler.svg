@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="460" viewBox="0 0 900 460" role="img" aria-label="Modul 5 — Data Profiler (GUI v2.5 Turbo)">
+<defs><style>.ui{font-family:"Segoe UI","DejaVu Sans",Arial,sans-serif;}.mono{font-family:"Consolas","DejaVu Sans Mono",monospace;}</style></defs>
+<rect x="0" y="0" width="900" height="460" rx="10" fill="#0d1117" stroke="#2c374b" stroke-width="1.5"/>
+<path d="M 0 10 Q 0 0 10 0 L 890 0 Q 900 0 900 10 L 900 32 L 0 32 Z" fill="#1b2230"/>
+<line x1="0" y1="32" x2="900" y2="32" stroke="#2c374b"/>
+<circle cx="18" cy="16" r="5" fill="#ff5f56"/><circle cx="34" cy="16" r="5" fill="#ffbd2e"/><circle cx="50" cy="16" r="5" fill="#27c93f"/>
+<text x="450" y="20" text-anchor="middle" class="ui" font-size="11.5" font-weight="600" fill="#93a0b5">Modul 5 — Data Profiler (GUI v2.5 Turbo)</text>
+<rect x="1" y="33" width="898" height="50" fill="#141923"/>
+<line x1="1" y1="83" x2="899" y2="83" stroke="#2c374b"/>
+<text x="20" y="56" class="ui" font-size="15.5" font-weight="700" fill="#22b8cf">[5] Data Profiler</text>
+<text x="20" y="73" class="ui" font-size="10.5" fill="#93a0b5">Medical check-up kondisi kolom: % terisi, kosong, unik &amp; spasi ekstra</text>
+<rect x="18" y="96" width="864" height="78" rx="6" fill="#1b2230" stroke="#2c374b"/>
+<text x="34" y="116" class="ui" font-size="11.5" font-weight="700" fill="#22b8cf">1. File Sumber</text>
+<text x="34" y="136" class="ui" font-size="10" fill="#f1f3f5">File Sumber:</text>
+<rect x="175" y="123" width="490" height="20" rx="3" fill="#212a3b" stroke="#2c374b"/>
+<text x="183" y="136" class="mono" font-size="9.5" fill="#f1f3f5">D:\Audit\sample_transaksi.xlsx</text>
+<text x="678" y="136" class="ui" font-size="9.5" fill="#51cf66">(Semua Sheet)</text>
+<rect x="18" y="186" width="864" height="205" rx="6" fill="#1b2230" stroke="#2c374b"/>
+<text x="34" y="206" class="ui" font-size="11.5" font-weight="700" fill="#22b8cf">2. Hasil Profiling Kolom</text>
+<rect x="34" y="213" width="832" height="20" fill="#212a3b"/>
+<text x="42" y="226" class="mono" font-size="9.3" font-weight="700" fill="#22b8cf">No</text>
+<text x="84" y="226" class="mono" font-size="9.3" font-weight="700" fill="#22b8cf">Nama Kolom</text>
+<text x="274" y="226" class="mono" font-size="9.3" font-weight="700" fill="#22b8cf">Terisi %</text>
+<text x="364" y="226" class="mono" font-size="9.3" font-weight="700" fill="#22b8cf">Kosong</text>
+<text x="444" y="226" class="mono" font-size="9.3" font-weight="700" fill="#22b8cf">Unik</text>
+<text x="529" y="226" class="mono" font-size="9.3" font-weight="700" fill="#22b8cf">Spasi</text>
+<text x="614" y="226" class="mono" font-size="9.3" font-weight="700" fill="#22b8cf">Status</text>
+<text x="42" y="246" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">1</text>
+<text x="84" y="246" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">ID_TX</text>
+<text x="274" y="246" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">100.0%</text>
+<text x="364" y="246" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">0</text>
+<text x="444" y="246" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">49,998</text>
+<text x="529" y="246" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">0</text>
+<text x="614" y="246" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">Sehat</text>
+<line x1="34" y1="251" x2="866" y2="251" stroke="#2c374b" stroke-width="0.7"/>
+<text x="42" y="266" class="mono" font-size="9.3" font-weight="400" fill="#fcc419">2</text>
+<text x="84" y="266" class="mono" font-size="9.3" font-weight="400" fill="#fcc419">NO_REK</text>
+<text x="274" y="266" class="mono" font-size="9.3" font-weight="400" fill="#fcc419">100.0%</text>
+<text x="364" y="266" class="mono" font-size="9.3" font-weight="400" fill="#fcc419">0</text>
+<text x="444" y="266" class="mono" font-size="9.3" font-weight="400" fill="#fcc419">12,410</text>
+<text x="529" y="266" class="mono" font-size="9.3" font-weight="400" fill="#fcc419">42</text>
+<text x="614" y="266" class="mono" font-size="9.3" font-weight="400" fill="#fcc419">Spasi Ekstra (42)</text>
+<line x1="34" y1="271" x2="866" y2="271" stroke="#2c374b" stroke-width="0.7"/>
+<text x="42" y="286" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">3</text>
+<text x="84" y="286" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">EMAIL</text>
+<text x="274" y="286" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">96.4%</text>
+<text x="364" y="286" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">1,800</text>
+<text x="444" y="286" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">11,980</text>
+<text x="529" y="286" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">0</text>
+<text x="614" y="286" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">Sehat</text>
+<line x1="34" y1="291" x2="866" y2="291" stroke="#2c374b" stroke-width="0.7"/>
+<text x="42" y="306" class="mono" font-size="9.3" font-weight="400" fill="#ff6b6b">4</text>
+<text x="84" y="306" class="mono" font-size="9.3" font-weight="400" fill="#ff6b6b">CATATAN</text>
+<text x="274" y="306" class="mono" font-size="9.3" font-weight="400" fill="#ff6b6b">18.2%</text>
+<text x="364" y="306" class="mono" font-size="9.3" font-weight="400" fill="#ff6b6b">40,900</text>
+<text x="444" y="306" class="mono" font-size="9.3" font-weight="400" fill="#ff6b6b">340</text>
+<text x="529" y="306" class="mono" font-size="9.3" font-weight="400" fill="#ff6b6b">11</text>
+<text x="614" y="306" class="mono" font-size="9.3" font-weight="400" fill="#ff6b6b">Banyak Kosong</text>
+<line x1="34" y1="311" x2="866" y2="311" stroke="#2c374b" stroke-width="0.7"/>
+<text x="42" y="326" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">5</text>
+<text x="84" y="326" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">KODE_TX</text>
+<text x="274" y="326" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">100.0%</text>
+<text x="364" y="326" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">0</text>
+<text x="444" y="326" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">2</text>
+<text x="529" y="326" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">0</text>
+<text x="614" y="326" class="mono" font-size="9.3" font-weight="400" fill="#51cf66">Sehat</text>
+<line x1="34" y1="331" x2="866" y2="331" stroke="#2c374b" stroke-width="0.7"/>
+<rect x="1" y="423" width="898" height="36" fill="#141923"/>
+<line x1="1" y1="423" x2="899" y2="423" stroke="#2c374b"/>
+<text x="18" y="445" class="ui" font-size="10" fill="#51cf66">Profiling selesai (1.12 dtk) — 1 sheet, 5 kolom dianalisis.</text>
+<rect x="690" y="430" width="192" height="22" rx="4" fill="#22b8cf"/>
+<text x="786" y="445" text-anchor="middle" class="ui" font-size="10" font-weight="700" fill="#071014">Jalankan Profiling</text>
+</svg>

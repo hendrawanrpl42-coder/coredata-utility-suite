@@ -84,9 +84,11 @@ Aplikasi ini dibuat agar **siapa pun yang sering berkutat dengan file Excel, CSV
 
 ---
 
-## Tampilan Aplikasi (GUI Desktop v2.5 Turbo)
+## Tampilan Aplikasi (GUI Desktop & CLI Stabil)
 
-![Dashboard GUI Data Processing Workstation v2.5 Turbo](docs/screenshots/gui-00-dashboard.svg)
+| Tampilan GUI (`DataWorkstationGUI.exe`) | Tampilan CLI (`DataWorkstation.exe`) |
+| :---: | :---: |
+| ![Dashboard GUI v2.5 Turbo](docs/screenshots/gui-00-dashboard.svg) | ![Menu Utama CLI Stabil](docs/screenshots/00-menu-utama.svg) |
 
 ---
 
@@ -112,27 +114,22 @@ Tidak perlu instal Python atau mengetik perintah apa pun — cukup gunakan **`Da
 > - Di **Modul 3 (Data Validator)**, setelah selesai menyusun aturan validasi, klik **Simpan** di bagian *Template Konfigurasi Validasi*. Besok saat menerima file baru dengan format sama, cukup pilih file → klik **Muat** → **Jalankan Audit Validasi**!
 > - Di **Modul 8 & 9 (Fixed-Width)**, template panjang karakter kolom tersimpan di `config_master.xlsx` dan bisa diedit langsung lewat tombol **Kelola Template** di dalam GUI.
 
-<details>
-<summary><b>Lihat tampilan Versi CLI Stabil (DataWorkstation.exe)</b></summary>
-
-![Menu Utama CLI Data Processing Workstation](docs/screenshots/00-menu-utama.svg)
-
-</details>
-
 ---
 
 ## 12 Modul & Contoh Kasus Nyata
 
 Semua tampilan & panduan di bawah ini berlaku untuk **Data Processing Workstation (v2.5 Turbo)**.
 
-> **Catatan Screenshot:** Modul 3, 11, dan 12 menampilkan tampilan **GUI Desktop v2.5 Turbo**, sedangkan modul lainnya juga menyertakan referensi hasil kerja asli **CLI Stabil**.
+> **Catatan Capture:** Setiap modul di bawah ini menampilkan **keduanya sekaligus** — tampilan **GUI Desktop (`DataWorkstationGUI.exe`)** di sebelah kiri dan **CLI (`DataWorkstation.exe` / Engine Preview)** di sebelah kanan.
 
 ### 1. File Splitter — *Kasus: file export transaksi terlalu besar*
 > **Skenario:** Anda punya `data_transaksi_besar.csv` berisi **25.000 baris** yang bikin Excel lambat atau ditolak sistem upload (batas maks. 5.000 baris/file).
 >
 > **Hasil:** Dipecah otomatis jadi 5 file rapi (`part_1` s/d `part_5`), header tetap ikut di tiap file, tersedia dalam `XLSX`, `TXT`, `CSV Standar`, atau `CSV Full Quote`.
 
-![Modul 1 File Splitter](docs/screenshots/mod-01-splitter.svg)
+| Tampilan GUI (`DataWorkstationGUI.exe`) | Versi CLI (`DataWorkstation.exe`) |
+| :---: | :---: |
+| ![Modul 1 File Splitter GUI](docs/screenshots/gui-01-splitter.svg) | ![Modul 1 File Splitter CLI](docs/screenshots/mod-01-splitter.svg) |
 
 ---
 
@@ -141,7 +138,9 @@ Semua tampilan & panduan di bawah ini berlaku untuk **Data Processing Workstatio
 >
 > **Hasil:** Pilih mode **Full Folder**, **Prefix Match**, atau **Manual List** — seluruh 48.250 baris langsung tergabung rapi ke 1 file master.
 
-![Modul 2 Data Merger](docs/screenshots/mod-02-merger.svg)
+| Tampilan GUI (`DataWorkstationGUI.exe`) | Versi CLI (`DataWorkstation.exe`) |
+| :---: | :---: |
+| ![Modul 2 Data Merger GUI](docs/screenshots/gui-02-merger.svg) | ![Modul 2 Data Merger CLI](docs/screenshots/mod-02-merger.svg) |
 
 ---
 
@@ -178,14 +177,9 @@ Modul 3 adalah **fitur paling kuat** di workstation ini — menggantikan puluhan
 > 4. Klik **Simpan** template `.json` agar tidak perlu mengatur ulang besok, lalu klik **Jalankan Audit Validasi**.
 > 5. Cek ringkasan atau cari cepat baris bermasalah di kotak **Filter cepat error** pada tab *Tabel Baris Error*.
 
-![Modul 3 Data Validator GUI — Tab Enum / LOV](docs/screenshots/gui-03-validator-enum.svg)
-
-<details>
-<summary><b>Lihat tampilan Modul 3 versi CLI Stabil</b></summary>
-
-![Modul 3 Data Validator CLI](docs/screenshots/mod-03-validator.svg)
-
-</details>
+| Tampilan GUI (`DataWorkstationGUI.exe`) | Versi CLI (`DataWorkstation.exe`) |
+| :---: | :---: |
+| ![Modul 3 Data Validator GUI Tab Enum/LOV](docs/screenshots/gui-03-validator-enum.svg) | ![Modul 3 Data Validator CLI](docs/screenshots/mod-03-validator.svg) |
 
 ---
 
@@ -194,7 +188,9 @@ Modul 3 adalah **fitur paling kuat** di workstation ini — menggantikan puluhan
 >
 > **Hasil:** Konversi silang instan sambil memilih sheet yang diinginkan dan aturan tanda kutip CSV.
 
-![Modul 4 File Converter](docs/screenshots/mod-04-converter.svg)
+| Tampilan GUI (`DataWorkstationGUI.exe`) | Versi CLI (`DataWorkstation.exe`) |
+| :---: | :---: |
+| ![Modul 4 File Converter GUI](docs/screenshots/gui-04-converter.svg) | ![Modul 4 File Converter CLI](docs/screenshots/mod-04-converter.svg) |
 
 ---
 
@@ -203,7 +199,9 @@ Modul 3 adalah **fitur paling kuat** di workstation ini — menggantikan puluhan
 >
 > **Hasil:** Langsung keluar tabel ringkas `% Terisi`, jumlah kosong, nilai unik, dan peringatan **Spasi Ekstra** — akurat untuk Excel maupun CSV/TXT.
 
-![Modul 5 Data Profiler](docs/screenshots/mod-05-profiler.svg)
+| Tampilan GUI (`DataWorkstationGUI.exe`) | Versi CLI (`DataWorkstation.exe`) |
+| :---: | :---: |
+| ![Modul 5 Data Profiler GUI](docs/screenshots/gui-05-profiler.svg) | ![Modul 5 Data Profiler CLI](docs/screenshots/mod-05-profiler.svg) |
 
 ---
 
@@ -212,7 +210,9 @@ Modul 3 adalah **fitur paling kuat** di workstation ini — menggantikan puluhan
 >
 > **Hasil:** Cari di semua kolom (*General Search*) atau 1 kolom tertentu (*Targeted Search*), detail barisnya langsung tampil rapi di terminal.
 
-![Modul 6 Data Searcher](docs/screenshots/mod-06-searcher.svg)
+| Tampilan GUI (`DataWorkstationGUI.exe`) | Versi CLI (`DataWorkstation.exe`) |
+| :---: | :---: |
+| ![Modul 6 Data Searcher GUI](docs/screenshots/gui-06-searcher.svg) | ![Modul 6 Data Searcher CLI](docs/screenshots/mod-06-searcher.svg) |
 
 ---
 
@@ -221,7 +221,9 @@ Modul 3 adalah **fitur paling kuat** di workstation ini — menggantikan puluhan
 >
 > **Hasil:** Mendeteksi persis kolom mana saja yang kotor (Excel maupun CSV/TXT), lalu bersihkan sekaligus (**Global Strip**) atau pilih kolom tertentu saja.
 
-![Modul 7 Whitespace Sanitizer](docs/screenshots/mod-07-sanitizer.svg)
+| Tampilan GUI (`DataWorkstationGUI.exe`) | Versi CLI (`DataWorkstation.exe`) |
+| :---: | :---: |
+| ![Modul 7 Whitespace Sanitizer GUI](docs/screenshots/gui-07-sanitizer.svg) | ![Modul 7 Whitespace Sanitizer CLI](docs/screenshots/mod-07-sanitizer.svg) |
 
 ---
 
@@ -236,7 +238,9 @@ Modul 3 adalah **fitur paling kuat** di workstation ini — menggantikan puluhan
 >
 > **Hasil:** Modul 8 menjaga spasi awal tetap utuh dan memotong tepat sesuai template `config_master.xlsx` (tambah/edit/hapus template bisa langsung dari CLI atau Excel).
 
-![Modul 8 Fixed-Width Splitter](docs/screenshots/mod-08-fixed-width-splitter.svg)
+| Tampilan GUI (`DataWorkstationGUI.exe`) | Versi CLI (`DataWorkstation.exe`) |
+| :---: | :---: |
+| ![Modul 8 Fixed-Width Splitter GUI](docs/screenshots/gui-08-fixed-width-splitter.svg) | ![Modul 8 Fixed-Width Splitter CLI](docs/screenshots/mod-08-fixed-width-splitter.svg) |
 
 ---
 
@@ -245,7 +249,9 @@ Modul 3 adalah **fitur paling kuat** di workstation ini — menggantikan puluhan
 >
 > **Hasil:** Pilih 1 dari 4 metode pemetaan kolom (Manual, Daftar Koma, Skip Kolom, atau Otomatis) — nilai kurang panjang otomatis ditambah spasi, nilai kepanjangan otomatis dipotong presisi.
 
-![Modul 9 Fixed-Width Builder](docs/screenshots/mod-09-fixed-width-builder.svg)
+| Tampilan GUI (`DataWorkstationGUI.exe`) | Versi CLI (`DataWorkstation.exe`) |
+| :---: | :---: |
+| ![Modul 9 Fixed-Width Builder GUI](docs/screenshots/gui-09-fixed-width-builder.svg) | ![Modul 9 Fixed-Width Builder CLI](docs/screenshots/mod-09-fixed-width-builder.svg) |
 
 ---
 
@@ -254,7 +260,9 @@ Modul 3 adalah **fitur paling kuat** di workstation ini — menggantikan puluhan
 >
 > **Hasil:** File dienkripsi dengan **PBKDF2-HMAC-SHA256 (100.000 iterasi)** + **Fernet (AES-128-CBC + HMAC-SHA256)**. Penulisan dilakukan secara *atomic* agar file tidak rusak jika terputus, dan dilindungi header `DPWLOCK1` agar tidak terenkripsi dua kali (tetap bisa membuka file terenkripsi versi lama).
 
-![Modul 10 File Locker](docs/screenshots/mod-10-file-locker.svg)
+| Tampilan GUI (`DataWorkstationGUI.exe`) | Versi CLI (`DataWorkstation.exe`) |
+| :---: | :---: |
+| ![Modul 10 File Locker GUI](docs/screenshots/gui-10-file-locker.svg) | ![Modul 10 File Locker CLI](docs/screenshots/mod-10-file-locker.svg) |
 
 ---
 
@@ -267,7 +275,9 @@ Modul 3 adalah **fitur paling kuat** di workstation ini — menggantikan puluhan
 > 3. Centang opsi **Abaikan Spasi**, **Abaikan Huruf Besar/Kecil**, dan **Ekspor Laporan Multi-Sheet .XLSX**.
 > 4. Klik **Bandingkan Sekarang** — hasil ringkasan & detail perubahan (`lama -> baru`) langsung tampil dan tersimpan ke 4 sheet Excel (`Ringkasan_Diff`, `Berubah_Changed`, `Ditambahkan_Added`, `Dihapus_Removed`).
 
-![Modul 11 Data Comparator Diff GUI](docs/screenshots/gui-11-comparator.svg)
+| Tampilan GUI (`DataWorkstationGUI.exe`) | Preview Output CLI Engine (`workstation_engine.py`) |
+| :---: | :---: |
+| ![Modul 11 Data Comparator Diff GUI](docs/screenshots/gui-11-comparator.svg) | ![Modul 11 Data Comparator CLI Preview](docs/screenshots/mod-11-comparator.svg) |
 
 ---
 
@@ -280,7 +290,9 @@ Modul 3 adalah **fitur paling kuat** di workstation ini — menggantikan puluhan
 > 3. *(Opsional)* Atur **Filter Baris Cepat** (11 operator: `=`, `!=`, `contains`, `not_contains`, `starts_with`, `ends_with`, `empty`, `not_empty`, `>`, `<`, `regex`).
 > 4. Pilih format output (`XLSX`, `CSV`, `TXT`, atau `JSON`) lalu klik **Jalankan Deduplikasi & Filter**.
 
-![Modul 12 Quick Deduplicator & Filter GUI](docs/screenshots/gui-12-dedupe-filter.svg)
+| Tampilan GUI (`DataWorkstationGUI.exe`) | Preview Output CLI Engine (`workstation_engine.py`) |
+| :---: | :---: |
+| ![Modul 12 Quick Deduplicator & Filter GUI](docs/screenshots/gui-12-dedupe-filter.svg) | ![Modul 12 Quick Deduplicator & Filter CLI Preview](docs/screenshots/mod-12-dedupe-filter.svg) |
 
 ---
 
